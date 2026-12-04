@@ -26,14 +26,24 @@ window.STREAMER = {
     "assets/poses/bunny-20.webp"
   ],
 
-  /* 备选服装：换装按钮用，四套皮肤可以各配一套。
-     没在这里列出的不会被加载，首屏只拉 poses 里的那几张。 */
+  /* 备选服装：每套一组姿势，换主题时整套换掉。
+     没在这里列出的不会被加载，首屏只拉当前主题那一套。 */
   outfits: {
     bunny: ["assets/poses/bunny-17.webp", "assets/poses/bunny-18.webp", "assets/poses/bunny-19.webp", "assets/poses/bunny-20.webp"],
     techwear: ["assets/poses/techwear-05.webp", "assets/poses/techwear-06.webp", "assets/poses/techwear-07.webp", "assets/poses/techwear-08.webp", "assets/poses/techwear-09.webp"],
     cardigan: ["assets/poses/cardigan-11.webp", "assets/poses/cardigan-12.webp", "assets/poses/cardigan-13.webp", "assets/poses/cardigan-14.webp", "assets/poses/cardigan-15.webp"]
   },
   outfit: "bunny",
+
+  /* 主题 → 服装。糖果粉配兔耳外套，深夜与心之怪盗共用地雷系（靠皮肤滤镜
+     分开：一个压暗偏冷、一个转暗红），莱茵生命的冷白临床感给机能服。
+     填了 outfits 里没有的 key 会退回上面的 outfit，删掉整项也不影响运行。 */
+  themeOutfit: {
+    light: "bunny",
+    night: "cardigan",
+    rhine: "techwear",
+    p5: "cardigan"
+  },
 
   updatedAt: "2026-12-04",
   sample: false,

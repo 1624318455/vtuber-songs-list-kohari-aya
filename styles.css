@@ -516,9 +516,19 @@ main {
   filter: drop-shadow(0 24px 46px rgba(var(--shadow-rgb), 0.14));
 }
 
-html[data-theme="night"] .stage__poses,
-html[data-theme="p5"] .stage__poses {
-  filter: brightness(0.9) drop-shadow(0 24px 54px rgba(0, 0, 0, 0.55));
+/* 深夜穿地雷系外套：压暗压冷，像安全屋那盏灯下的一张旧照。
+   去饱和要够，否则粉色在深蓝背景上会浮起来，像贴纸没贴牢 */
+html[data-theme="night"] .stage__poses {
+  filter: sepia(0.18) saturate(0.8) brightness(0.78) drop-shadow(0 24px 54px rgba(0, 0, 0, 0.55));
+}
+
+/* 一套衣服一层：换装时整层左推右进，而不是逐张替换。
+   逐张换会在中途出现"新衣上半身 + 旧衣下半身"的拼接。 */
+.stage__set {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
 /* 每张一个裁剪槽：切换只改里面 img 的 translateX，避免交叉淡化留下重影 */
@@ -2322,7 +2332,7 @@ html[data-theme="rhine"] {
 }
 
 :where(html[data-theme="rhine"]) .stage__poses {
-  filter: saturate(0.86) contrast(1.03) drop-shadow(0 20px 38px rgba(16, 42, 58, 0.16));
+  filter: saturate(0.72) contrast(1.06) brightness(1.02) drop-shadow(0 20px 38px rgba(16, 42, 58, 0.16));
 }
 
 :where(html[data-theme="rhine"]) .search input:focus {
@@ -2394,8 +2404,8 @@ html[data-theme="p5"] {
   pointer-events: none;
 }
 
-:where(html[data-theme="p5"]) .stage__poses {
-  filter: contrast(1.06) saturate(1.04) drop-shadow(0 22px 44px rgba(0, 0, 0, 0.78));
+html[data-theme="p5"] .stage__poses {
+  filter: grayscale(1) brightness(0.58) contrast(1.45) drop-shadow(0 0 28px rgba(228, 0, 43, 0.45));
 }
 
 /* 强调句：红底白字的一块斜着贴上去，是这套 UI 最典型的记号 */
