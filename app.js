@@ -28,7 +28,6 @@
   var palette = document.getElementById("palette");
   var paletteInput = document.getElementById("paletteInput");
   var paletteResults = document.getElementById("paletteResults");
-  var heroPortrait = document.getElementById("heroPortrait");
   var toTop = document.getElementById("toTop");
 
   var LANG_LABELS = { jp: "日文", zh: "中文", en: "英文" };
@@ -74,13 +73,197 @@
     count.textContent = String(data.songs.length);
     updatedAt.textContent = data.updatedAt || "—";
     samplePill.hidden = !data.sample;
-    if (heroPortrait) {
-      heroPortrait.src = data.portrait || "";
-      heroPortrait.closest(".hero__portrait").hidden = !data.portrait;
-    }
   }
 
   applyData();
+
+  /* ---------- 首屏舞台 ----------
+     进度分母只有舞台自己：(scrollY - stageTop) / (stageHeight - 视口高)。
+     如果用整页进度，歌单从 25 首涨到 200 首就会把五个姿势压进前 1/8，
+     同样的滚动距离连换好几张，看着像在抽搐——这正是要避开的坑。
+     姿势表在 data.poses 里，加一张只改数组，起点/终点自动重算。 */
+  var STAGE = (function () {
+    var el = document.getElementById("stage");
+    var layer = document.getElementById("stagePoses");
+    var meter = document.getElementById("stageMeter");
+    if (!el || !layer) return null;
+
+    var list =
+      Array.isArray(data.poses) && data.poses.length
+        ? data.poses
+        : data.portrait
+        ? [data.portrait]
+        : [];
+    if (!list.length) return null;
+
+    /* 每张图套一层 overflow:hidden 的槽，切换只改 img 的 translateX：
+       新图从右侧推入、旧图向左推走，纯合成层变换，不会出现两个半透明的重影。 */
+    layer.replaceChildren();
+    var imgs = list.map(function (src, i) {
+      var slot = document.createElement("div");
+      slot.className = "stage__slot";
+      var img = document.createElement("img");
+      img.className = "stage__pose";
+      img.alt = "";
+      img.decoding = "async";
+      if (i === 0) {
+        img.setAttribute("fetchpriority", "high");
+        img.style.transform = "none";
+      }
+      img.src = src;
+      /* 首屏只抢第一张，其余等首帧画完再拉：4 张加起来 560KB，
+         一起吃首屏带宽会把字体和列表的渲染往后挤 */
+      if (i > 0) {
+        img.dataset.src = img.src;
+        img.removeAttribute("src");
+      }
+      slot.appendChild(img);
+      layer.appendChild(slot);
+      return img;
+    });
+
+    setTimeout(function () {
+      imgs.forEach(function (img) {
+        if (!img.dataset.src) return;
+        img.src = img.dataset.src;
+        img.removeAttribute("data-src");
+      });
+    }, 800);
+
+    if (meter) {
+      meter.replaceChildren();
+      imgs.forEach(function () {
+        var tick = document.createElement("span");
+        tick.className = "stage__tick";
+        meter.appendChild(tick);
+      });
+    }
+    var ticks = meter ? Array.prototype.slice.call(meter.children) : [];
+
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || imgs.length < 2) {
+      /* 不做滚动绑定：舞台退成一屏，只留第一张 */
+      el.style.setProperty("--stage-runs", "0vh");
+      return null;
+    }
+
+    /* 能接管滚动才撑高舞台；撑高一屏就等于多给一屏滚动空间 */
+    el.classList.add("is-live");
+
+    var copy = el.querySelector(".stage__copy");
+    var cue = document.getElementById("stageCue");
+    var top = 0;
+    var range = 1;
+    var lastP = -1;
+    var frame = 0;
+    var activeTick = -1;
+
+    function measure() {
+      var rect = el.getBoundingClientRect();
+      top = rect.top + window.scrollY;
+      range = Math.max(1, el.offsetHeight - window.innerHeight);
+    }
+
+    function paint(p) {
+      var n = imgs.length;
+      var pos = p * (n - 1);
+      var i = Math.min(n - 2, Math.floor(pos));
+      var f = pos - i;
+      /* 段内前 55% 保持当前姿势，后 45% 换下一张；缓动收得陡一点，
+         两张同时半透明的重叠期很短，不会留下"两个半透明人" */
+      var t = f <= 0.55 ? 0 : (f - 0.55) / 0.45;
+      t = t * t * (3 - 2 * t);
+
+      for (var k = 0; k < n; k++) {
+        var node = imgs[k];
+        /* 两张图固定在同一个位置，只推裁剪边界：新图从右往左盖过旧图。
+           平移整张图会让两个人物同时露出半截（人物几乎占满画布宽），
+           裁剪不会，看起来是同一个人被替换掉 */
+        if (k === i) {
+          node.style.clipPath = t > 0.002 ? "inset(0 " + (t * 100).toFixed(2) + "% 0 0)" : "none";
+        } else if (k === i + 1) {
+          node.style.clipPath = "inset(0 0 0 " + ((1 - t) * 100).toFixed(2) + "%)";
+        } else {
+          node.style.clipPath = "inset(0 100% 0 0)";
+        }
+      }
+
+      var tickIndex = t > 0.5 ? i + 1 : i;
+      if (tickIndex !== activeTick) {
+        activeTick = tickIndex;
+        ticks.forEach(function (tick, idx) {
+          tick.classList.toggle("is-active", idx === tickIndex);
+        });
+      }
+
+      if (copy) {
+        /* 前 22% 留给标题，之后在 42% 的距离里退干净。
+           退得太晚会在中间留一层灰字浮在立绘上，像重影 */
+        var fade = Math.max(0, Math.min(1, (p - 0.18) / 0.32));
+        copy.style.opacity = (1 - fade).toFixed(3);
+        copy.style.transform = "translate3d(0," + (-fade * 28).toFixed(1) + "px,0)";
+      }
+
+      /* 文案退场后左半屏会空出来，让主体随进度往中间走一段补位。
+         位移量按屏宽取，窄屏在 CSS 里已经改成居中，不参与这条。 */
+      if (layer) {
+        var travel = Math.min(window.innerWidth * 0.24, 360);
+        layer.style.setProperty("--stage-shift", (-p * travel).toFixed(1) + "px");
+      }
+
+      if (cue) {
+        cue.style.opacity = p > 0.62 ? Math.min(1, (p - 0.62) / 0.2).toFixed(2) : "0";
+      }
+    }
+
+    function onScroll() {
+      if (frame) return;
+      frame = requestAnimationFrame(function () {
+        frame = 0;
+        var p = (window.scrollY - top) / range;
+        if (p < 0) p = 0;
+        else if (p > 1) p = 1;
+        if (Math.abs(p - lastP) < 0.0008) return;
+        lastP = p;
+        paint(p);
+      });
+    }
+
+    /* 顶栏高度是 sticky 舞台的起算点，量一次写进 --barh */
+    var bar = document.querySelector(".topbar");
+    function syncBar() {
+      root.style.setProperty("--barh", (bar ? bar.offsetHeight : 68) + "px");
+      measure();
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", function () {
+      syncBar();
+      lastP = -1;
+      onScroll();
+    });
+
+    /* 切回歌单时 stage 刚从 hidden 里出来，几何要重量 */
+    document.addEventListener("vsl:pagechange", function () {
+      requestAnimationFrame(function () {
+        measure();
+        lastP = -1;
+        onScroll();
+      });
+    });
+
+    syncBar();
+    paint(0);
+
+    return {
+      refresh: function () {
+        measure();
+        lastP = -1;
+        onScroll();
+      }
+    };
+  })();
+
 
   function normalize(text) {
     return String(text || "").toLowerCase().replace(/\s+/g, "");

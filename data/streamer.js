@@ -14,6 +14,27 @@ window.STREAMER = {
   accentSoftNight: "#3A2334",
   tagline: "想点的歌，一秒就找到。",
   portrait: "assets/portrait.webp",
+
+  /* 首屏姿势序列：滚动到第几张由「舞台自己的进度」算，跟歌单长度无关。
+     assets/poses 里是抠好、按脚底对齐、统一 1000×2000 的 WebP，
+     新增一张只要往数组里加路径，切换节奏会自动重算。
+     留空则回退到上面的 portrait（只有一张，不做切换）。 */
+  poses: [
+    "assets/poses/bunny-17.webp",
+    "assets/poses/bunny-18.webp",
+    "assets/poses/bunny-19.webp",
+    "assets/poses/bunny-20.webp"
+  ],
+
+  /* 备选服装：换装按钮用，四套皮肤可以各配一套。
+     没在这里列出的不会被加载，首屏只拉 poses 里的那几张。 */
+  outfits: {
+    bunny: ["assets/poses/bunny-17.webp", "assets/poses/bunny-18.webp", "assets/poses/bunny-19.webp", "assets/poses/bunny-20.webp"],
+    techwear: ["assets/poses/techwear-05.webp", "assets/poses/techwear-06.webp", "assets/poses/techwear-07.webp", "assets/poses/techwear-08.webp", "assets/poses/techwear-09.webp"],
+    cardigan: ["assets/poses/cardigan-11.webp", "assets/poses/cardigan-12.webp", "assets/poses/cardigan-13.webp", "assets/poses/cardigan-14.webp", "assets/poses/cardigan-15.webp"]
+  },
+  outfit: "bunny",
+
   updatedAt: "2026-12-04",
   sample: false,
 

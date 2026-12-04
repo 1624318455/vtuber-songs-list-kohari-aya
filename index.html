@@ -88,30 +88,47 @@
 
     <!-- ============ 歌单页 ============ -->
     <section class="view" id="viewSongs" data-view="songs">
-      <section class="hero">
-        <div class="hero__portrait" aria-hidden="true">
-          <img src="assets/portrait.webp" alt="" id="heroPortrait">
-        </div>
-        <div class="hero__eyebrow reveal" style="--i:0">
-          <span class="pulse" aria-hidden="true"></span>
-          FAN-MADE PLAYLIST
-        </div>
-        <h1 class="hero__title reveal" style="--i:1">
-          <span class="hero__line">想点的歌，</span>
-          <span class="hero__line hero__line--accent">一秒就找到。</span>
-        </h1>
-        <p class="hero__lede reveal" style="--i:2">
-          歌回直播时一时想不起点什么？<br>
-          这里只有歌名、歌手，和偶尔出现的翻唱版本。
-        </p>
-        <div class="hero__meta reveal" style="--i:3">
-          <span class="pill"><span class="dot" aria-hidden="true"></span><b id="songCount">0</b> <span id="countLabel">首收录</span></span>
-          <span class="pill">更新于 <b id="updatedAt">—</b></span>
-          <span class="pill pill--sample" id="samplePill" hidden>示例数据</span>
-        </div>
-        <div class="hero__hint reveal" style="--i:4">
-          <span class="hint--pointer">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 聚合搜索 · 点击曲目即可复制歌名</span>
-          <span class="hint--touch">点击曲目即可复制歌名</span>
+      <!-- 首屏舞台：sticky 钉住视口，舞台自己的滚动区间驱动姿势切换。
+           高度写在 CSS 里（--stage-runs），跟歌单长度无关：进度分母只有舞台自己。 -->
+      <section class="stage" id="stage">
+        <div class="stage__pin">
+          <div class="stage__poses" id="stagePoses" aria-hidden="true">
+            <img class="stage__pose" src="assets/poses/bunny-17.webp" alt="" decoding="async" fetchpriority="high">
+          </div>
+
+          <div class="stage__copy">
+            <div class="hero__eyebrow reveal" style="--i:0">
+              <span class="pulse" aria-hidden="true"></span>
+              FAN-MADE PLAYLIST
+            </div>
+            <h1 class="hero__title reveal" style="--i:1">
+              <span class="hero__line">想点的歌，</span>
+              <span class="hero__line hero__line--accent">一秒就找到。</span>
+            </h1>
+            <p class="hero__lede reveal" style="--i:2">
+              歌回直播时一时想不起点什么？<br>
+              这里只有歌名、歌手，和偶尔出现的翻唱版本。
+            </p>
+            <div class="hero__meta reveal" style="--i:3">
+              <span class="pill"><span class="dot" aria-hidden="true"></span><b id="songCount">0</b> <span id="countLabel">首收录</span></span>
+              <span class="pill">更新于 <b id="updatedAt">—</b></span>
+              <span class="pill pill--sample" id="samplePill" hidden>示例数据</span>
+            </div>
+            <div class="hero__hint reveal" style="--i:4">
+              <span class="hint--pointer">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 聚合搜索 · 点击曲目复制歌名 · 向下滚动换姿势</span>
+              <span class="hint--touch">点击曲目复制歌名 · 上滑换姿势</span>
+            </div>
+          </div>
+
+          <p class="stage__cue" id="stageCue" aria-hidden="true">继续向下 · 歌单在下面</p>
+
+          <div class="stage__meter" id="stageMeter" aria-hidden="true">
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+          </div>
         </div>
       </section>
 
