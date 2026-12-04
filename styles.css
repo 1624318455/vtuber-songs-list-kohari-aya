@@ -283,6 +283,34 @@ html[data-theme="night"] .icon-btn .icon-sun {
   stroke-linecap: round;
 }
 
+/* 转场开关：屏幕 + 播放三角，关掉时斜杠压上来、整体降到 muted。
+   用描边而不是实心，和日间的太阳图标同一套画法 */
+#sceneToggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: opacity 0.25s ease;
+}
+
+#sceneToggle .icon-scene__slash {
+  display: none;
+  stroke-width: 1.9;
+}
+
+html[data-scene="off"] #sceneToggle .icon-scene__slash {
+  display: block;
+}
+
+html[data-scene="off"] #sceneToggle {
+  color: var(--muted);
+}
+
+html[data-scene="off"] #sceneToggle:hover {
+  color: var(--text);
+}
+
 main {
   position: relative;
   z-index: 1;

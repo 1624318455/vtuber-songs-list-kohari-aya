@@ -475,6 +475,10 @@
   var sceneSwapped = false;
   /* 素材缺失过一次就不再试，免得每次点回歌单都往控制台扔一条 404 */
   var sceneFailed = false;
+  /* 这段转场是装饰，不是功能：有人嫌它挡路、有人流量紧张，得让人关掉。
+     存 "on"/"off" 而不是布尔，只认 "off" —— 没有任何键（老访客、新标签页）默认开 */
+  var SCENE_PREF_KEY = "vsl-scene";
+  var sceneEnabled = window.localStorage.getItem(SCENE_PREF_KEY) !== "off";
   /* 素材 4s 的节奏：0–1.5s 刀出鞘、1.5–3.2s 人物回头、3.5s 斩击、之后是刀光余韵。
      原速播太拖，1.25 倍速把整个过程压到 3.2s；
      比例常量认的是"素材自身的节奏"，所以加速不会把卡点甩掉。 */
@@ -490,7 +494,7 @@
   var SCENE_TAIL_MS = 400;
 
   function sceneUsable() {
-    return !!sceneLayer && !!sceneVideo && !sceneBusy && !sceneFailed &&
+    return !!sceneLayer && !!sceneVideo && !sceneBusy && !sceneFailed && sceneEnabled &&
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
       !!sceneVideo.canPlayType('video/webm; codecs="vp9"');
   }
@@ -498,6 +502,7 @@
   /* 预热：把 preload 从 none 提到 auto，离开歌单页时顺手把素材拉进缓存。
      失败会走 onerror，最坏结果是下次转场回落成普通切换，不影响导航 */
   function warmScene() {
+    if (!sceneEnabled) return;
     if (!sceneVideo || sceneFailed || sceneBusy) return;
     if (sceneVideo.preload === "auto") return;
     sceneVideo.preload = "auto";
@@ -1096,6 +1101,31 @@
 
   themeToggle.addEventListener("click", toggleTheme);
   syncThemeLabel();
+
+  /* ---------- 转场开关 ----------
+     和主题按钮同一行，排在主题左边：主题是长期偏好，这个更接近临时开关。
+     关掉后 setPage 走普通的 420ms 切换，素材也不再下载。 */
+  var sceneToggle = document.getElementById("sceneToggle");
+
+  function syncSceneToggle() {
+    root.setAttribute("data-scene", sceneEnabled ? "on" : "off");
+    sceneToggle.setAttribute("aria-pressed", sceneEnabled ? "true" : "false");
+    sceneToggle.title = sceneEnabled ? "转场动画：已开启" : "转场动画：已关闭";
+  }
+
+  sceneToggle.addEventListener("click", function () {
+    sceneEnabled = !sceneEnabled;
+    window.localStorage.setItem(SCENE_PREF_KEY, sceneEnabled ? "on" : "off");
+    syncSceneToggle();
+    /* 关掉后别再为一个装饰去拉那 373KB。正在播的这场让它走完，
+       此刻 pause 会把画面冻在半路，等定时器关层反而更难看 */
+    if (!sceneEnabled && !sceneBusy && sceneVideo) {
+      sceneVideo.preload = "none";
+      try { sceneVideo.pause(); } catch (err) {}
+    }
+  });
+
+  syncSceneToggle();
 
   function updateScrollUI() {
     var doc = document.documentElement;
