@@ -86,6 +86,57 @@
     return String(text || "").toLowerCase().replace(/\s+/g, "");
   }
 
+  /* ---------- 拼音首字母 ----------
+     中文站最实用的输入优化：用户打「hxn」比切输入法打「好想你」快。
+     表在 data/pinyin.js（GB2312 6763 字，gzip 约 15KB），
+     比给每首歌手标 py 字段可靠——fork 换数据的人不用管这件事。
+     表缺席就退化成纯中文子串匹配，不会报错。 */
+  var PY_LETTERS = (function () {
+    var groups = window.PINYIN_INITIALS;
+    if (!groups) return null;
+    var map = Object.create(null);
+    Object.keys(groups).forEach(function (letter) {
+      var chars = groups[letter];
+      for (var i = 0; i < chars.length; i++) map[chars[i]] = letter;
+    });
+    return map;
+  })();
+
+  function toInitials(text) {
+    if (!PY_LETTERS) return "";
+    var out = "";
+    var source = String(text || "").toLowerCase();
+    for (var i = 0; i < source.length; i++) {
+      var ch = source[i];
+      var letter = PY_LETTERS[ch];
+      if (letter) out += letter;
+      /* 英文与数字原样留下：「恋爱ing」→ laing，「Wui229」→ wui229 */
+      else if (/[a-z0-9]/.test(ch)) out += ch;
+      else if (ch === " ") out += " ";
+    }
+    return out;
+  }
+
+  /* 按空格/逗号切词，全部命中才算（AND）。
+     以前 normalize 把空格吃掉，「周杰伦 安静」这种两段查询直接失效。 */
+  function tokenize(value) {
+    return String(value || "")
+      .toLowerCase()
+      .split(/[\s,，、·]+/)
+      .filter(Boolean);
+  }
+
+  /* 复制是这站最高频的动作，Android 补一记 8ms 触感；
+     iOS 没有 vibrate，靠行内打勾和 toast 兜住 */
+  function haptic() {
+    if (typeof navigator.vibrate !== "function") return;
+    try {
+      navigator.vibrate(8);
+    } catch (error) {
+      /* 被策略拦掉就算了，不值得为震动写降级 */
+    }
+  }
+
   function flash(message) {
     toast.textContent = message;
     toast.classList.add("is-visible");
@@ -122,20 +173,23 @@
   }
 
   function copySong(song) {
+    haptic();
     copyText(song.title).then(
       function () { flash("已复制：" + song.title); },
       function () { flash("复制失败，请检查浏览器的剪贴板权限"); }
     );
   }
 
-  function makeRow(song, index) {
+  /* songIndex 是歌单里的原序号，筛选后不重排（第 8 首永远是 08，方便在歌回里对号）；
+     orderIndex 只用来算入场交错，跟着当前结果走 */
+  function makeRow(song, songIndex, orderIndex) {
     var row = document.createElement("article");
     row.className = "row reveal";
-    row.style.setProperty("--i", String(Math.min(index, 10)));
+    row.style.setProperty("--i", String(Math.min(orderIndex, 10)));
 
     var idx = document.createElement("span");
     idx.className = "row__index";
-    idx.textContent = String(index + 1).padStart(2, "0");
+    idx.textContent = String(songIndex + 1).padStart(2, "0");
 
     var main = document.createElement("div");
     main.className = "row__main";
@@ -214,30 +268,82 @@
     return row;
   }
 
-  function render() {
-    var query = normalize(search.value);
-    var filtered = data.songs.filter(function (song) {
-      var matchLang = activeLang === "all" || song.lang === activeLang;
-      var matchVersion =
-        activeVersion === "all" ||
-        (activeVersion === "cover" ? Boolean(song.version) : !song.version);
-      var matchArtist = activeArtist === "all" || song.artist === activeArtist;
-      var matchQuery =
-        !query ||
-        normalize(song.title).indexOf(query) !== -1 ||
-        normalize(song.artist).indexOf(query) !== -1 ||
-        normalize(song.note).indexOf(query) !== -1;
-      return matchLang && matchVersion && matchArtist && matchQuery;
-    });
+  /* ---------- 搜索索引 ----------
+     每首歌预生成两套可搜串：原文（标题/歌手/备注/版本/语言）和它的拼音首字母。
+     两个都只在数据加载时算一次，输入时只做 indexOf。 */
+  var INDEX = data.songs.map(function (song) {
+    var raw = [
+      song.title,
+      song.artist,
+      song.note,
+      song.version,
+      LANG_LABELS[song.lang] || song.lang
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return { song: song, raw: raw, initials: toInitials(raw), el: null };
+  });
 
-    list.replaceChildren.apply(list, filtered.map(makeRow));
-    empty.hidden = filtered.length !== 0;
+  /* 行节点一次建好，之后只重排。以前每次输入都 rebuild 25 行
+     （每行还要解析两段 SVG 字符串），中文输入法连打会一路重排。 */
+  INDEX.forEach(function (item, i) {
+    item.el = makeRow(item.song, i, i);
+  });
+
+  function hits(item, tokens) {
+    for (var i = 0; i < tokens.length; i++) {
+      var token = tokens[i];
+      if (item.raw.indexOf(token) !== -1) continue;
+      /* 拼音只对纯字母数字的 token 生效，中文 token 去比字母串没有意义 */
+      if (/^[a-z0-9]+$/.test(token) && item.initials.indexOf(token) !== -1) continue;
+      return false;
+    }
+    return true;
+  }
+
+  var readyToSettle = false;
+
+  function render() {
+    var tokens = tokenize(search.value);
+    var visible = [];
+
+    for (var i = 0; i < INDEX.length; i++) {
+      var item = INDEX[i];
+      var song = item.song;
+      if (activeLang !== "all" && song.lang !== activeLang) continue;
+      if (activeVersion !== "all") {
+        if (activeVersion === "cover" ? !song.version : Boolean(song.version)) continue;
+      }
+      if (activeArtist !== "all" && song.artist !== activeArtist) continue;
+      if (tokens.length && !hits(item, tokens)) continue;
+      visible.push(item);
+    }
+
+    list.replaceChildren.apply(
+      list,
+      visible.map(function (item, order) {
+        item.el.style.setProperty("--i", String(Math.min(order, 10)));
+        return item.el;
+      })
+    );
+
+    empty.hidden = visible.length !== 0;
     clear.hidden = search.value.length === 0;
-    var isFiltered = filtered.length !== data.songs.length;
+    var isFiltered = visible.length !== data.songs.length;
     count.textContent = isFiltered
-      ? filtered.length + " / " + data.songs.length
+      ? visible.length + " / " + data.songs.length
       : String(data.songs.length);
     countLabel.textContent = isFiltered ? "首匹配" : "首收录";
+
+    /* 首屏那轮交错淡入播完就关掉动画：节点被挪动会重播 @keyframes，
+       中文连打时整列表一闪一闪的，像在抽搐 */
+    if (!readyToSettle) {
+      readyToSettle = true;
+      setTimeout(function () {
+        list.classList.add("is-ready");
+      }, 1300);
+    }
   }
 
   function closeAllDropdowns() {
@@ -316,8 +422,14 @@
     if (searchInput) {
       searchInput.addEventListener("input", function () {
         var q = normalize(searchInput.value);
+        /* 歌手名也吃首字母：在这格里打 zjl 就能筛出周杰伦。
+           只在输入是纯字母数字时才走拼音分支——否则打「周」会被转成 z，
+           把所有 z 开头的歌手一起带出来。 */
+        var initials = /^[a-z0-9]+$/.test(q) ? q : "";
         build(options.filter(function (option) {
-          return option.value === "all" || normalize(option.label).indexOf(q) !== -1;
+          if (option.value === "all") return true;
+          var label = normalize(option.label);
+          return label.indexOf(q) !== -1 || (initials && toInitials(label).indexOf(initials) !== -1);
         }));
       });
     }
@@ -872,20 +984,28 @@
     }
   }
 
+  /* 搜索面板里命中的顺序要讲究一点：标题开头 > 标题包含 > 拼音命中 > 歌手/备注。
+     主列表不排序（歌单顺序是主播的排列，不能乱动），只有这块浮层按相关度来。 */
+  function paletteRank(item, tokens) {
+    if (!tokens.length) return 0;
+    var joined = tokens.join("");
+    var title = item.song.title.toLowerCase();
+    if (title.indexOf(joined) === 0) return 0;
+    if (title.indexOf(joined) !== -1) return 1;
+    if (item.initials.indexOf(joined) !== -1) return 2;
+    return 3;
+  }
+
   function renderPalette() {
-    var q = normalize(paletteInput.value);
-    paletteMatches = data.songs
-      .map(function (song, index) { return { song: song, index: index }; })
-      .filter(function (item) {
-        var song = item.song;
-        return (
-          !q ||
-          normalize(song.title).indexOf(q) !== -1 ||
-          normalize(song.artist).indexOf(q) !== -1 ||
-          normalize(LANG_LABELS[song.lang] || song.lang).indexOf(q) !== -1 ||
-          normalize(song.version).indexOf(q) !== -1 ||
-          normalize(song.note).indexOf(q) !== -1
-        );
+    var tokens = tokenize(paletteInput.value);
+    paletteMatches = INDEX.map(function (item, index) {
+      return { song: item.song, index: index, item: item };
+    })
+      .filter(function (entry) {
+        return !tokens.length || hits(entry.item, tokens);
+      })
+      .sort(function (a, b) {
+        return paletteRank(a.item, tokens) - paletteRank(b.item, tokens) || a.index - b.index;
       })
       .slice(0, 12);
 
@@ -902,7 +1022,7 @@
 
     var group = document.createElement("div");
     group.className = "palette__group";
-    group.textContent = (q ? "搜索结果 · " : "全部曲目 · ") + paletteMatches.length;
+    group.textContent = (tokens.length ? "搜索结果 · " : "全部曲目 · ") + paletteMatches.length;
     paletteResults.appendChild(group);
 
     paletteMatches.forEach(function (item, i) {
@@ -959,7 +1079,19 @@
     paletteInput.value = "";
   }
 
-  paletteInput.addEventListener("input", function () {
+  /* 中文输入法在拼写阶段会一路触发 input，那时框里是「haoxiangni」这种拼音串，
+     直接重排会闪一遍空结果。合成结束再渲染一次就够。 */
+  var composing = false;
+  paletteInput.addEventListener("compositionstart", function () {
+    composing = true;
+  });
+  paletteInput.addEventListener("compositionend", function () {
+    composing = false;
+    paletteIndex = 0;
+    renderPalette();
+  });
+  paletteInput.addEventListener("input", function (event) {
+    if (composing || event.isComposing) return;
     paletteIndex = 0;
     renderPalette();
   });
@@ -1001,7 +1133,17 @@
 
   palette.querySelector("[data-close]").addEventListener("click", closePalette);
 
-  search.addEventListener("input", render);
+  search.addEventListener("compositionstart", function () {
+    composing = true;
+  });
+  search.addEventListener("compositionend", function () {
+    composing = false;
+    render();
+  });
+  search.addEventListener("input", function (event) {
+    if (composing || event.isComposing) return;
+    render();
+  });
   clear.addEventListener("click", function () {
     search.value = "";
     render();

@@ -1171,6 +1171,13 @@ kbd {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* 首屏那轮交错淡入播完后由 JS 挂上 .is-ready。
+   行节点是复用的，被 replaceChildren 挪位置会重播 fadeUp，
+   中文输入法连打时整列表会一闪一闪；筛选用即时切换更利落。 */
+.list.is-ready .row {
+  animation: none;
+}
+
 .empty {
   padding: 70px 20px;
   text-align: center;
