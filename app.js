@@ -45,11 +45,31 @@
   var paletteIndex = 0;
   var toastTimer;
 
+  /* 品牌色写成 --brand-*，不要直接写 --accent：行内样式优先级最高，
+     直接写会把两套新皮肤（莱茵生命 / 心之怪盗）按死成粉色。
+     CSS 那边再用 --accent: var(--brand-accent) 转接一次。 */
+  function hexToRgb(hex) {
+    var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return "";
+    var v = m[1];
+    if (v.length === 3) v = v[0] + v[0] + v[1] + v[1] + v[2] + v[2];
+    return [
+      parseInt(v.slice(0, 2), 16),
+      parseInt(v.slice(2, 4), 16),
+      parseInt(v.slice(4, 6), 16)
+    ].join(", ");
+  }
+
   function applyData() {
-    if (data.accent) root.style.setProperty("--accent", data.accent);
-    if (data.accentDeep) root.style.setProperty("--accent-deep", data.accentDeep);
-    if (data.accentSoftDay) root.style.setProperty("--accent-soft-day", data.accentSoftDay);
-    if (data.accentSoftNight) root.style.setProperty("--accent-soft-night", data.accentSoftNight);
+    if (data.accent) {
+      root.style.setProperty("--brand-accent", data.accent);
+      /* 跟着主色走的那批半透明描边/光晕需要一个 rgb 分量 */
+      var rgb = hexToRgb(data.accent);
+      if (rgb) root.style.setProperty("--brand-accent-rgb", rgb);
+    }
+    if (data.accentDeep) root.style.setProperty("--brand-accent-deep", data.accentDeep);
+    if (data.accentSoftDay) root.style.setProperty("--brand-accent-soft-day", data.accentSoftDay);
+    if (data.accentSoftNight) root.style.setProperty("--brand-accent-soft-night", data.accentSoftNight);
     document.getElementById("brandText").textContent = data.name || "";
     count.textContent = String(data.songs.length);
     updatedAt.textContent = data.updatedAt || "—";
@@ -1015,39 +1035,64 @@
     }
   });
 
+  /* ---------- 主题 ----------
+     四套皮肤：糖果粉（日间）/ 深夜 / 莱茵生命 / 心之怪盗。
+     从"点亮/熄灭"换成单选菜单：四个状态用循环按钮点起来像抽奖，
+     连点三下不知道会停在哪，也看不见还有哪些可选。 */
+  var THEME_KEY = "vsl-theme";
+  var THEMES = ["light", "night", "rhine", "p5"];
+  var THEME_LABELS = { light: "糖果粉", night: "深夜", rhine: "莱茵生命", p5: "心之怪盗" };
+  /* 深色皮肤才要压暗飘落粒子：白底小人放到黑底上会抢注意力 */
+  var DARK_THEMES = { night: true, p5: true };
+
+  var themeMenu = document.getElementById("themeMenu");
   var themeToggle = document.getElementById("themeToggle");
+  var themePanel = document.getElementById("themePanel");
+  var themeOptions = Array.prototype.slice.call(themePanel.querySelectorAll("[data-theme-value]"));
   var isTransitioning = false;
 
-  if (window.localStorage.getItem("vsl-theme") === "night") {
-    root.setAttribute("data-theme", "night");
+  function currentTheme() {
+    var stored = root.getAttribute("data-theme");
+    return THEMES.indexOf(stored) !== -1 ? stored : "light";
   }
 
-  function syncThemeLabel() {
-    var night = root.getAttribute("data-theme") === "night";
-    themeToggle.setAttribute("aria-label", night ? "切换日间模式" : "切换深夜模式");
-    themeToggle.title = night ? "切换日间模式" : "切换深夜模式";
+  /* 老访客存的可能是 "night"，也可能是更早版本留下的任意值；
+     只认白名单里的，认不出就当默认的糖果粉 */
+  var savedTheme = window.localStorage.getItem(THEME_KEY);
+  if (THEMES.indexOf(savedTheme) !== -1 && savedTheme !== "light") {
+    root.setAttribute("data-theme", savedTheme);
   }
 
-  function applyTheme(night) {
-    root.setAttribute("data-theme", night ? "night" : "light");
-    window.localStorage.setItem("vsl-theme", night ? "night" : "light");
-    syncThemeLabel();
+  function syncTheme() {
+    var theme = currentTheme();
+    themeOptions.forEach(function (btn) {
+      var on = btn.getAttribute("data-theme-value") === theme;
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+      btn.classList.toggle("is-current", on);
+    });
+    themeToggle.setAttribute("aria-expanded", String(!themePanel.hidden));
+    themeToggle.title = "切换主题（当前：" + THEME_LABELS[theme] + "）";
   }
 
-  function revealOrigin(event) {
-    var rect = themeToggle.getBoundingClientRect();
-    var fromPointer = event && event.detail > 0 && typeof event.clientX === "number";
-    var x = fromPointer ? event.clientX : rect.left + rect.width / 2;
-    var y = fromPointer ? event.clientY : rect.top + rect.height / 2;
-    var width = window.innerWidth;
-    var height = window.innerHeight;
-    var radius = Math.max(
-      Math.hypot(x, y),
-      Math.hypot(width - x, y),
-      Math.hypot(x, height - y),
-      Math.hypot(width - x, height - y)
-    );
-    return { x: x, y: y, radius: radius };
+  function applyTheme(name) {
+    root.setAttribute("data-theme", name);
+    window.localStorage.setItem(THEME_KEY, name);
+    syncTheme();
+  }
+
+  /* 传 rect 而不是元素：调用方要先收起菜单再换肤，收起来之后元素就没位置了 */
+  function revealOrigin(rect) {
+    if (!rect) rect = themeToggle.getBoundingClientRect();
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+      radius: Math.max(
+        Math.hypot(rect.left, rect.top),
+        Math.hypot(window.innerWidth - rect.left, rect.top),
+        Math.hypot(rect.left, window.innerHeight - rect.top),
+        Math.hypot(window.innerWidth - rect.left, window.innerHeight - rect.top)
+      )
+    };
   }
 
   function cleanupTransition() {
@@ -1058,49 +1103,118 @@
     isTransitioning = false;
   }
 
-  function toggleTheme(event) {
-    if (isTransitioning) return;
+  /* 换肤时那圈"从点到面"的扩散：起点用被点的那一项，
+     视线从菜单走向整页，比从按钮中心炸开更连贯 */
+  function switchTheme(name, originRect) {
+    if (name === currentTheme()) return;
+    if (isTransitioning) { applyTheme(name); return; }
 
-    var nextNight = root.getAttribute("data-theme") !== "night";
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var canAnimate = typeof document.startViewTransition === "function" && !reduceMotion;
 
     if (!canAnimate) {
-      applyTheme(nextNight);
+      applyTheme(name);
       return;
     }
 
-    var origin = revealOrigin(event);
+    var origin = revealOrigin(originRect);
     root.style.setProperty("--vt-x", origin.x + "px");
     root.style.setProperty("--vt-y", origin.y + "px");
     root.style.setProperty("--vt-radius", origin.radius + "px");
 
     var transition;
+    var applied = false;
+    /* 换色只做一次：扩散回调、兜底定时器、失败分支三处都可能来叫它 */
+    function commit() {
+      if (applied) return;
+      applied = true;
+      applyTheme(name);
+    }
+
     isTransitioning = true;
     root.classList.add("theme-transitioning");
 
     try {
-      transition = document.startViewTransition(function () {
-        applyTheme(nextNight);
-      });
+      transition = document.startViewTransition(commit);
     } catch (error) {
       cleanupTransition();
-      applyTheme(nextNight);
+      commit();
       return;
     }
+
+    /* 兜底：扩散动画 400ms，640ms 还没收到 finished（后台标签页、内嵌框架里常见），
+       就自己收尾。theme-transitioning 留在 html 上会让整页失去所有过渡，
+       那比少一段换肤动画糟得多 */
+    window.setTimeout(function () {
+      commit();
+      if (isTransitioning) cleanupTransition();
+    }, 640);
 
     transition.ready.catch(function () {});
     transition.finished.then(
       cleanupTransition,
       function () {
-        applyTheme(nextNight);
+        commit();
         cleanupTransition();
       }
     );
   }
 
-  themeToggle.addEventListener("click", toggleTheme);
-  syncThemeLabel();
+  function openThemeMenu() {
+    closeAllDropdowns();
+    themePanel.hidden = false;
+    themeMenu.classList.add("is-open");
+    themeToggle.setAttribute("aria-expanded", "true");
+    /* 打开就把焦点放到当前项：键盘用户 Tab 进来后上下键即可换肤 */
+    var active = themePanel.querySelector(".theme-option.is-current") || themeOptions[0];
+    if (active) active.focus();
+  }
+
+  function closeThemeMenu() {
+    themePanel.hidden = true;
+    themeMenu.classList.remove("is-open");
+    themeToggle.setAttribute("aria-expanded", "false");
+  }
+
+  themeToggle.addEventListener("click", function () {
+    if (themePanel.hidden) openThemeMenu(); else closeThemeMenu();
+  });
+
+  themeOptions.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var next = btn.getAttribute("data-theme-value");
+      /* 先量坐标、再收菜单、最后换肤：菜单在快照里就已经是收起状态，
+         否则那层圆形扩散会从一张"还开着菜单"的旧快照里长出来，看着像残影 */
+      var rect = btn.getBoundingClientRect();
+      closeThemeMenu();
+      switchTheme(next, rect);
+      themeToggle.focus();
+    });
+  });
+
+  /* 和筛选下拉共用"点空白处 / Esc 收起"，外层的 document 监听已经写好了 */
+  dropdowns.push({
+    root: themeMenu,
+    close: closeThemeMenu,
+    isOpen: function () { return !themePanel.hidden; }
+  });
+
+  /* 菜单里上下键移动、Home/End 跳到首尾，方向键在单选组里本来就是这么用的 */
+  themePanel.addEventListener("keydown", function (event) {
+    var index = themeOptions.indexOf(document.activeElement);
+    if (index === -1) return;
+    var next = -1;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") next = index + 1;
+    else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = index - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = themeOptions.length - 1;
+    else return;
+    event.preventDefault();
+    themeOptions[(next + themeOptions.length) % themeOptions.length].focus();
+  });
+
+  syncTheme();
+
 
   /* ---------- 转场开关 ----------
      和主题按钮同一行，排在主题左边：主题是长期偏好，这个更接近临时开关。
@@ -1277,7 +1391,7 @@
       pctx.clearRect(0, 0, vw, vh);
       if (!ready) return;
       /* 白底小人放到深色背景上对比度会翻倍，压一档免得抢注意力 */
-      var dim = document.documentElement.getAttribute("data-theme") === "night" ? 0.6 : 1;
+      var dim = DARK_THEMES[document.documentElement.getAttribute("data-theme")] ? 0.6 : 1;
       for (var i = 0; i < drops.length; i++) {
         var p = drops[i];
         var a = p.alpha * dim;

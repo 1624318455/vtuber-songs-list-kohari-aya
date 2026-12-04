@@ -48,10 +48,35 @@
           <path class="icon-scene__slash" d="M4.4 19.6 19.6 4.4"/>
         </svg>
       </button>
-      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深夜模式" title="切换深夜模式">
-        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
-        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
-      </button>
+      <div class="theme-menu" id="themeMenu">
+        <button class="icon-btn" id="themeToggle" type="button" aria-haspopup="true" aria-expanded="false" aria-label="切换主题" title="切换主题">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
+          <svg class="icon-hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6Z"/><path d="M12 8.6 15.4 10.5v4L12 16.4 8.6 14.5v-4Z"/></svg>
+          <svg class="icon-star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.4 2.4 5.9 6.3.4-4.8 4.1 1.5 6.2L12 16.6 6.6 20l1.5-6.2L3.3 9.7l6.3-.4Z"/></svg>
+        </button>
+        <div class="theme-menu__panel" id="themePanel" hidden>
+          <p class="theme-menu__label">界面主题</p>
+          <div class="theme-menu__list" role="radiogroup" aria-label="界面主题">
+            <button class="theme-option" type="button" role="radio" aria-checked="true" data-theme-value="light">
+              <span class="theme-option__swatch" aria-hidden="true"></span>
+              <span class="theme-option__text"><b>糖果粉</b><i>日间点歌台</i></span>
+            </button>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="night">
+              <span class="theme-option__swatch" aria-hidden="true"></span>
+              <span class="theme-option__text"><b>深夜</b><i>末世安全屋</i></span>
+            </button>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="rhine">
+              <span class="theme-option__swatch" aria-hidden="true"></span>
+              <span class="theme-option__text"><b>莱茵生命</b><i>临床白 · 冷蓝方格</i></span>
+            </button>
+            <button class="theme-option" type="button" role="radio" aria-checked="false" data-theme-value="p5">
+              <span class="theme-option__swatch" aria-hidden="true"></span>
+              <span class="theme-option__text"><b>心之怪盗</b><i>黑红斜切 · 女神异闻录</i></span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="progress" id="progress" aria-hidden="true">
       <span class="progress__fill" id="progressFill"></span>
