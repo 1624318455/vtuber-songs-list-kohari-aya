@@ -531,6 +531,14 @@ html[data-theme="night"] .stage__poses {
   backface-visibility: hidden;
 }
 
+/* 等新衣服的图到位时旧姿势先虚一下：点主题立刻有反馈，
+   而不是干等半秒什么都没发生。只动 filter，不碰 transform——
+   后者要留给换装那套推入动画。 */
+.stage__set.is-changing {
+  filter: blur(5px) saturate(0.7);
+  transition: filter 200ms ease;
+}
+
 /* 每张一个裁剪槽：切换只改里面 img 的 translateX，避免交叉淡化留下重影 */
 .stage__slot {
   position: absolute;

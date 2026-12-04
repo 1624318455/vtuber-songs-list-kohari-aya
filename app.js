@@ -124,6 +124,69 @@
       return outfits && key && outfits[key] ? key : defaultKey;
     }
 
+    /* ---------- 后台预取 ----------
+       切主题最贵的是那一套图：国内链路上一张 100KB 要 2~4 秒。
+       首屏带宽让出来之后一张一张塞进缓存，鼠标扫过主题项时立刻
+       把对应那套插到队首——多数情况下点到之前图就已经到了。 */
+    var prefetched = Object.create(null);
+    var preloadQueue = [];
+    var preloadTimer = 0;
+    var preloading = false;
+
+    function fetchOne(src, done) {
+      prefetched[src] = true;
+      var img = new Image();
+      img.decoding = "async";
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(guard);
+        done();
+      }
+      var guard = setTimeout(finish, 8000);
+      img.onload = finish;
+      img.onerror = finish;
+      img.src = src;
+    }
+
+    function pump() {
+      if (preloading || !preloadQueue.length) return;
+      preloading = true;
+      var src = preloadQueue.shift();
+      fetchOne(src, function () {
+        preloading = false;
+        /* 后台标签页里拉得更慢，别跟前台抢 */
+        preloadTimer = setTimeout(pump, document.hidden ? 1800 : 700);
+      });
+    }
+
+    function queuePrefetch(sources, urgent) {
+      var add = sources.filter(function (src) {
+        return !prefetched[src] && preloadQueue.indexOf(src) === -1;
+      });
+      if (!add.length) return;
+      preloadQueue = urgent ? add.concat(preloadQueue) : preloadQueue.concat(add);
+      clearTimeout(preloadTimer);
+      preloadTimer = setTimeout(pump, urgent ? 0 : 1400);
+    }
+
+    function schedulePrefetch() {
+      var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      /* 省流量模式、2G 不后台拉图，留给真正要看的人 */
+      if (conn && (conn.saveData || /2g/.test(conn.effectiveType || ""))) return;
+      if (!outfits) return;
+      var mine = outfits[currentKey] || [];
+      var rest = [];
+      /* 后台只补各套的首张：一张 100KB 上下，够让"点主题→看到人"接住。
+         整套的其余 4 张交给 hover / 真正选中之后，别一进站就偷跑 1.6MB */
+      Object.keys(outfits).forEach(function (name) {
+        var first = outfits[name] && outfits[name][0];
+        if (first && rest.indexOf(first) === -1 && mine.indexOf(first) === -1) rest.push(first);
+      });
+      queuePrefetch(rest, false);
+    }
+
     /* 一套衣服 = 一个 .stage__set。换装是整层推走、整层推入，
        不是逐张替换——逐张换会在中途出现"穿新衣的上半身 + 旧衣的下半身"。 */
     function buildSet(key) {
@@ -139,13 +202,21 @@
         img.className = "stage__pose";
         img.alt = "";
         img.decoding = "async";
-        if (i === 0) img.setAttribute("fetchpriority", "high");
-        img.src = src;
-        /* 首张先走，其余等首帧画完再拉：一套 4~5 张加起来半兆多，
-           一起吃首屏带宽会把字体和列表的渲染往后挤 */
-        if (i > 0) {
-          img.dataset.src = img.src;
-          img.removeAttribute("src");
+        /* 图到位后淡入，别让空白槽突然蹦出一个人 */
+        img.style.opacity = "0";
+        img.style.transition = "opacity 240ms ease";
+        function mark() { img.style.opacity = "1"; }
+        img.addEventListener("load", mark, { once: true });
+        img.addEventListener("error", mark, { once: true });
+        if (i === 0) {
+          img.setAttribute("fetchpriority", "high");
+          img.src = src;
+          if (img.complete) mark();
+        } else {
+          /* 首张先走，其余等首帧画完再拉：一套 4~5 张加起来半兆多，
+             一起吃首屏带宽会把字体和列表的渲染往后挤。
+             不要先设 src 再 remove——那会真的发一个请求再掐掉 */
+          img.dataset.src = src;
         }
         slot.appendChild(img);
         set.appendChild(slot);
@@ -263,15 +334,22 @@
       var mine = ++token;
       var prevSet = currentSet;
 
-      if (!immediate) built.el.style.opacity = "0";
+      if (!immediate) {
+        built.el.style.opacity = "0";
+        /* 等新衣服到位时旧姿势先虚一下，点主题立刻有反馈，
+           而不是干等半秒什么都没发生 */
+        if (prevSet) prevSet.classList.add("is-changing");
+      }
       layer.appendChild(built.el);
 
       function commit() {
         if (mine !== token) {
           built.el.remove();
+          if (prevSet) prevSet.classList.remove("is-changing");
           return;
         }
         built.el.style.opacity = "";
+        if (prevSet) prevSet.classList.remove("is-changing");
         currentSet = built.el;
         currentKey = target;
         imgs = built.imgs;
@@ -378,6 +456,7 @@
     var initTheme = root.getAttribute("data-theme") || "light";
     mount(themeOutfit[initTheme] || defaultKey, false, true);
     if (imgs.length > 1) goLive();
+    schedulePrefetch();
 
     return {
       refresh: function () {
@@ -390,6 +469,11 @@
         var target = resolve(key);
         if (!target || target === currentKey) return;
         mount(target, animate !== false, false);
+      },
+      /* 鼠标扫过主题项 / 触屏按下时抢先拉那一套 */
+      prefetch: function (key, onlyFirst) {
+        if (!outfits || !outfits[key]) return;
+        queuePrefetch(onlyFirst ? outfits[key].slice(0, 1) : outfits[key], true);
       }
     };
   })();
@@ -1509,6 +1593,17 @@
   var themeOptions = Array.prototype.slice.call(themePanel.querySelectorAll("[data-theme-value]"));
   var isTransitioning = false;
 
+  /* 鼠标扫过菜单项就开始拉那套衣服，等用户真的点下去时多半已经就位。
+     触屏没有 hover，pointerenter 在按下时也会触发，一样吃得到。 */
+  themeOptions.forEach(function (btn) {
+    function warm() {
+      if (!STAGE || !data.themeOutfit) return;
+      STAGE.prefetch(data.themeOutfit[btn.getAttribute("data-theme-value")]);
+    }
+    btn.addEventListener("pointerenter", warm, { passive: true });
+    btn.addEventListener("focus", warm);
+  });
+
   function currentTheme() {
     var stored = root.getAttribute("data-theme");
     return THEMES.indexOf(stored) !== -1 ? stored : "light";
@@ -1638,7 +1733,16 @@
   }
 
   themeToggle.addEventListener("click", function () {
-    if (themePanel.hidden) openThemeMenu(); else closeThemeMenu();
+    if (themePanel.hidden) {
+      /* 点开菜单说明八成要换肤，把所有套插到预取队首；
+         用户挑颜色的这几百毫秒就够首张图先到位 */
+      if (STAGE && data.themeOutfit) {
+        Object.keys(data.themeOutfit).forEach(function (name) {
+          STAGE.prefetch(data.themeOutfit[name], true);
+        });
+      }
+      openThemeMenu();
+    } else closeThemeMenu();
   });
 
   themeOptions.forEach(function (btn) {
@@ -1917,4 +2021,13 @@
 
     measure();
   })();
+
+  /* ---------- Service Worker ----------
+     把 shell 和姿势图留在本地，回访基本零网络。注册失败（无 SW、
+     本地 file:// 打开、权限被拒）静默退回普通网络，不影响页面。 */
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    });
+  }
 })();
