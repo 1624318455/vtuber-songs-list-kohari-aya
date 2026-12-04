@@ -105,6 +105,9 @@
       area.setAttribute("readonly", "");
       area.style.position = "fixed";
       area.style.opacity = "0";
+      /* 全站 user-select: none，这里必须显式放开，否则 select() 选不中，execCommand 拿不到内容 */
+      area.style.webkitUserSelect = "text";
+      area.style.userSelect = "text";
       document.body.appendChild(area);
       area.select();
       try {
@@ -121,7 +124,7 @@
   function copySong(song) {
     copyText(song.title).then(
       function () { flash("已复制：" + song.title); },
-      function () { flash("复制失败，请手动选择歌名"); }
+      function () { flash("复制失败，请检查浏览器的剪贴板权限"); }
     );
   }
 

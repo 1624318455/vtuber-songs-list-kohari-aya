@@ -78,6 +78,23 @@ body {
   -webkit-font-smoothing: antialiased;
   /* 触屏自带的灰块与我们自己的按压反馈冲突，关掉 */
   -webkit-tap-highlight-color: transparent;
+  /* 全站不给原生拖选：整行复制是唯一入口，拖选反而会把一排歌名带成蓝底，
+     还容易在触屏上把点击吃掉变成"选中一段"。需要选字的地方（搜索框）
+     在下面单独放开。 */
+  -webkit-user-select: none;
+  user-select: none;
+  /* iOS 长按会弹「拷贝 / 查询」气泡，同样绕过了我们的复制逻辑 */
+  -webkit-touch-callout: none;
+}
+
+/* 表单控件必须能选、能编辑，别被上面那条误伤；
+   copyText() 的兜底 textarea 也靠这条（它还会再写一次行内样式） */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 html.theme-transitioning *,
