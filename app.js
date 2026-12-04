@@ -105,6 +105,11 @@
 
     var currentKey = null;
     var currentSet = null;
+    /* 建过的套留着不销毁：img 节点一在，src 就不重设，浏览器连缓存查找和
+       解码都省了。四套一共 14 个 img，常驻内存比每次重建便宜得多。
+       这也是"加载过的图永远不再请求"的真正保证——不依赖 SW 装没装上。 */
+    var setCache = Object.create(null);
+    var lifted = Object.create(null);
     var imgs = [];
     var ticks = [];
     var token = 0;
@@ -226,12 +231,35 @@
       return { el: set, imgs: nodes };
     }
 
-    function lift(nodes) {
+    function lift(nodes, key) {
+      if (key && lifted[key]) return;
+      if (key) lifted[key] = true;
       nodes.forEach(function (img) {
         if (!img.dataset.src) return;
         img.src = img.dataset.src;
         img.removeAttribute("data-src");
       });
+    }
+
+    function getSet(key) {
+      if (!setCache[key]) setCache[key] = buildSet(key);
+      return setCache[key];
+    }
+
+    /* 切走只是藏起来：保留 DOM 和已解码的位图。visibility 不影响正在跑的
+       WAAPI 动画，动画结束后再 cancel 释放合成层。 */
+    function hideSet(el) {
+      if (!el) return;
+      el.classList.remove("is-changing");
+      el.style.visibility = "hidden";
+      if (el.getAnimations) {
+        el.getAnimations().forEach(function (a) { a.cancel(); });
+      }
+    }
+
+    function showSet(el) {
+      if (!el) return;
+      el.style.visibility = "visible";
     }
 
     function whenReady(img, ms) {
@@ -330,9 +358,10 @@
     function mount(key, animate, immediate) {
       var target = resolve(key);
       if (!target) return;
-      var built = buildSet(target);
+      var built = getSet(target);
       var mine = ++token;
       var prevSet = currentSet;
+      if (prevSet === built.el) return;
 
       if (!immediate) {
         built.el.style.opacity = "0";
@@ -340,11 +369,17 @@
            而不是干等半秒什么都没发生 */
         if (prevSet) prevSet.classList.add("is-changing");
       }
-      layer.appendChild(built.el);
+      /* 快速连点：这套的推入动画可能还没跑完，fill:both 把 transform
+         锁在半路。先取消，让它回到 CSS 原位再重新推。 */
+      if (built.el.getAnimations) {
+        built.el.getAnimations().forEach(function (a) { a.cancel(); });
+      }
+      if (!built.el.isConnected) layer.appendChild(built.el);
+      showSet(built.el);
 
       function commit() {
         if (mine !== token) {
-          built.el.remove();
+          hideSet(built.el);
           if (prevSet) prevSet.classList.remove("is-changing");
           return;
         }
@@ -357,13 +392,11 @@
         paint(lastP < 0 ? 0 : lastP);
         /* 万一当前这套只有一张、换到多张的那套才需要接管滚动 */
         if (imgs.length > 1) goLive();
-        setTimeout(function () {
-          lift(built.imgs);
-        }, 900);
+        lift(built.imgs, target);
 
         if (!prevSet) return;
         if (!animate || reduce) {
-          prevSet.remove();
+          hideSet(prevSet);
           return;
         }
 
@@ -386,7 +419,8 @@
           { duration: DUR, easing: EASE, fill: "both" }
         );
         var drop = function () {
-          if (prevSet.isConnected) prevSet.remove();
+          if (prevSet === currentSet) return;
+          hideSet(prevSet);
         };
         fresh.finished.then(drop).catch(drop);
         /* finished 在后台标签页可能一直不 resolve，兜底自己收 */
