@@ -7,7 +7,7 @@
    缓存键统一去掉 query（线上调试常用 ?v=xxx），免得同一份文件存多份。
    改了样式/脚本/图片之后，记得把下面 VERSION 的尾缀换一个字母，否则
    老缓存不会失效。 */
-var VERSION = "vsl-20261205a";
+var VERSION = "vsl-20261205b";
 
 function key(path) {
   return new URL(path, self.registration.scope).href;
@@ -28,9 +28,12 @@ var SHELL = [
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(VERSION).then(function (cache) {
-      /* shell 必须装成功；图片和转场视频交给页面空闲时逐张塞进来，
-         install 里一次拉 1.6MB 会把worker卡在 installing，且首屏抢带宽 */
-      return cache.addAll(SHELL);
+      /* 逐个存：addAll 只要有一个请求失败就整个 install 失败。
+         图片和转场视频交给页面空闲时逐张塞进来，install 里一次拉
+         1.6MB 会把 worker 卡在 installing，还跟首屏抢带宽 */
+      return Promise.all(SHELL.map(function (url) {
+        return cache.add(url).catch(function () {});
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
