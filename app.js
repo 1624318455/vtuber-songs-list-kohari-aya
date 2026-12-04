@@ -504,8 +504,42 @@
     try { sceneVideo.load(); } catch (err) {}
   }
 
+  /* 首屏不跟着抢带宽：等 load 之后 1.2s 再拉素材。
+     线上这 1.25MB 要十几秒才下得完，只在离开歌单时才预热根本来不及。 */
+  function scheduleWarm() {
+    window.setTimeout(warmScene, 1200);
+  }
+  if (document.readyState === "complete") scheduleWarm();
+  else window.addEventListener("load", scheduleWarm);
+
   function runScene(swap) {
     if (!sceneUsable()) { swap(); return; }
+    /* 素材还没缓冲到可播就硬起播的话，play() 会停在第一帧，等到定时器强行关层，
+       用户看到的就是「没有动画」。这里给它 1.4s 准备时间，超时按普通切换走，
+       宁可少一次转场，也不能让导航卡在空白画面上。 */
+    if (sceneVideo.readyState < 2) {
+      var settled = false;
+      var giveUpTimer = 0;
+      function proceed() {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(giveUpTimer);
+        sceneVideo.removeEventListener("canplay", proceed);
+        runScene(swap);
+      }
+      function abandon() {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(giveUpTimer);
+        sceneVideo.removeEventListener("canplay", proceed);
+        swap();
+      }
+      sceneVideo.addEventListener("canplay", proceed);
+      giveUpTimer = window.setTimeout(abandon, 1400);
+      /* 触发浏览器真正开始拉数据 */
+      try { sceneVideo.load(); } catch (err) {}
+      return;
+    }
     sceneBusy = true;
     sceneSwapped = false;
     var closed = false;
