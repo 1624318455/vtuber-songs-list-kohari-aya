@@ -590,8 +590,11 @@ kbd {
   padding: 6px;
 }
 
-/* 每个选项两行：页名 + 一句说明，比光秃秃的页名好点 */
-.nav-option {
+/* 每个选项两行：页名 + 一句说明，比光秃秃的页名好点。
+   必须写成双类选择器：本段在 .dropdown__option 之前，单类特异性相同时会被
+   后者（align-items:center + justify-content:space-between）覆盖，
+   表现就是图标贴最左、文字被甩到最右、两行顶部不对齐。 */
+.dropdown__option.nav-option {
   align-items: flex-start;
   justify-content: flex-start;
   gap: 10px;
