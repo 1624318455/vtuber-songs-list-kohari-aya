@@ -2026,8 +2026,10 @@
      把 shell 和姿势图留在本地，回访基本零网络。注册失败（无 SW、
      本地 file:// 打开、权限被拒）静默退回普通网络，不影响页面。 */
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    window.addEventListener("load", function () {
+    /* 不等 load：注册本身不占带宽，越早开始缓存越好；
+       挂在 load 上在慢网络里偶尔会错过时机 */
+    try {
       navigator.serviceWorker.register("./sw.js").catch(function () {});
-    });
+    } catch (e) {}
   }
 })();
