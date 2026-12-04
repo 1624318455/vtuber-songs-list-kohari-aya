@@ -1,0 +1,1281 @@
+(function () {
+  "use strict";
+
+  /* 一个仓库只服务一位主播：数据从 data/streamer.js 直接读，没有"选人"这一层 */
+  var data = window.STREAMER;
+  if (!data || !Array.isArray(data.songs)) return;
+
+  /* 三个页面共用一套外壳，切换只换视图，不重新加载文档。
+     主播页讲人，关于页讲站，两者职责别混：站点规则写在关于页。 */
+  var PAGES = {
+    songs: { label: "歌单", title: "点歌单", desc: "按语言、歌手筛选的曲目表" },
+    streamer: { label: "主播", title: "主播", desc: "她是谁，从哪来，都在做什么" },
+    about: { label: "关于", title: "关于", desc: "这份歌单怎么来的，本站约定" }
+  };
+  var currentPage = null;
+
+  var root = document.documentElement;
+  var list = document.getElementById("list");
+  var empty = document.getElementById("empty");
+  var search = document.getElementById("search");
+  var clear = document.getElementById("clear");
+  var count = document.getElementById("songCount");
+  var countLabel = document.getElementById("countLabel");
+  var updatedAt = document.getElementById("updatedAt");
+  var samplePill = document.getElementById("samplePill");
+  var toast = document.getElementById("toast");
+  var progress = document.getElementById("progress");
+  var palette = document.getElementById("palette");
+  var paletteInput = document.getElementById("paletteInput");
+  var paletteResults = document.getElementById("paletteResults");
+  var heroPortrait = document.getElementById("heroPortrait");
+  var toTop = document.getElementById("toTop");
+
+  var LANG_LABELS = { jp: "日文", zh: "中文", en: "英文" };
+  var coverCount;
+  var artistTally;
+  var langOptions;
+  var versionOptions;
+  var artistOptions;
+  var activeLang = "all";
+  var activeVersion = "all";
+  var activeArtist = "all";
+  var dropdowns = [];
+  var paletteMatches = [];
+  var paletteIndex = 0;
+  var toastTimer;
+
+  function applyData() {
+    if (data.accent) root.style.setProperty("--accent", data.accent);
+    if (data.accentDeep) root.style.setProperty("--accent-deep", data.accentDeep);
+    if (data.accentSoftDay) root.style.setProperty("--accent-soft-day", data.accentSoftDay);
+    if (data.accentSoftNight) root.style.setProperty("--accent-soft-night", data.accentSoftNight);
+    document.getElementById("brandText").textContent = data.name || "";
+    count.textContent = String(data.songs.length);
+    updatedAt.textContent = data.updatedAt || "—";
+    samplePill.hidden = !data.sample;
+    if (heroPortrait) {
+      heroPortrait.src = data.portrait || "";
+      heroPortrait.closest(".hero__portrait").hidden = !data.portrait;
+    }
+  }
+
+  applyData();
+
+  function normalize(text) {
+    return String(text || "").toLowerCase().replace(/\s+/g, "");
+  }
+
+  function flash(message) {
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toast.classList.remove("is-visible");
+    }, 1800);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        var ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        ok ? resolve() : reject(new Error("copy failed"));
+      } catch (error) {
+        document.body.removeChild(area);
+        reject(error);
+      }
+    });
+  }
+
+  function copySong(song) {
+    copyText(song.title).then(
+      function () { flash("已复制：" + song.title); },
+      function () { flash("复制失败，请手动选择歌名"); }
+    );
+  }
+
+  function makeRow(song, index) {
+    var row = document.createElement("article");
+    row.className = "row reveal";
+    row.style.setProperty("--i", String(Math.min(index, 10)));
+
+    var idx = document.createElement("span");
+    idx.className = "row__index";
+    idx.textContent = String(index + 1).padStart(2, "0");
+
+    var main = document.createElement("div");
+    main.className = "row__main";
+    var title = document.createElement("span");
+    title.className = "row__title";
+    title.textContent = song.title;
+    var artist = document.createElement("span");
+    artist.className = "row__artist";
+    artist.textContent = song.artist;
+    main.appendChild(title);
+    main.appendChild(artist);
+
+    var meta = document.createElement("div");
+    meta.className = "row__meta";
+
+    // 语言徽章放右列：桌面宽屏下让每行左右都有落点，不会整片留白
+    if (song.lang) {
+      var lang = document.createElement("span");
+      lang.className = "row__lang";
+      lang.textContent = LANG_LABELS[song.lang] || song.lang;
+      meta.appendChild(lang);
+    }
+
+    if (song.version) {
+      var badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = song.version;
+      meta.appendChild(badge);
+    }
+
+    if (song.note) {
+      var note = document.createElement("span");
+      note.className = "row__note";
+      note.textContent = song.note;
+      meta.appendChild(note);
+    }
+
+    row.appendChild(idx);
+    row.appendChild(main);
+    row.appendChild(meta);
+
+    var copy = document.createElement("button");
+    copy.className = "row__copy";
+    copy.type = "button";
+    copy.setAttribute("aria-label", "复制 " + song.title);
+    copy.innerHTML =
+      '<svg class="row__copy-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<rect x="9" y="9" width="11" height="11" rx="2"/>' +
+      '<path d="M15 5H6a2 2 0 0 0-2 2v9"/>' +
+      "</svg>" +
+      '<svg class="row__done-icon" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="m5 12.5 4.5 4.5L19 7"/>' +
+      "</svg>";
+    var copiedTimer;
+    function markCopied() {
+      row.classList.add("is-copied");
+      copy.setAttribute("aria-label", "已复制 " + song.title);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(function () {
+        row.classList.remove("is-copied");
+        copy.setAttribute("aria-label", "复制 " + song.title);
+      }, 1500);
+    }
+    copy.addEventListener("click", function (event) {
+      event.stopPropagation();
+      copySong(song);
+      markCopied();
+    });
+    row.appendChild(copy);
+
+    row.addEventListener("click", function () {
+      copySong(song);
+      markCopied();
+    });
+
+    return row;
+  }
+
+  function render() {
+    var query = normalize(search.value);
+    var filtered = data.songs.filter(function (song) {
+      var matchLang = activeLang === "all" || song.lang === activeLang;
+      var matchVersion =
+        activeVersion === "all" ||
+        (activeVersion === "cover" ? Boolean(song.version) : !song.version);
+      var matchArtist = activeArtist === "all" || song.artist === activeArtist;
+      var matchQuery =
+        !query ||
+        normalize(song.title).indexOf(query) !== -1 ||
+        normalize(song.artist).indexOf(query) !== -1 ||
+        normalize(song.note).indexOf(query) !== -1;
+      return matchLang && matchVersion && matchArtist && matchQuery;
+    });
+
+    list.replaceChildren.apply(list, filtered.map(makeRow));
+    empty.hidden = filtered.length !== 0;
+    clear.hidden = search.value.length === 0;
+    var isFiltered = filtered.length !== data.songs.length;
+    count.textContent = isFiltered
+      ? filtered.length + " / " + data.songs.length
+      : String(data.songs.length);
+    countLabel.textContent = isFiltered ? "首匹配" : "首收录";
+  }
+
+  function closeAllDropdowns() {
+    dropdowns.forEach(function (dropdown) { dropdown.close(); });
+  }
+
+  function setupDropdown(el, options, onSelect, initialValue) {
+    var trigger = el.querySelector(".dropdown__trigger");
+    var valueEl = el.querySelector(".dropdown__value");
+    var panel = el.querySelector(".dropdown__panel");
+    var optionsEl = el.querySelector('[data-role="options"]');
+    var searchInput = el.querySelector(".dropdown__search input");
+    var current = initialValue || "all";
+
+    function build(visibleOptions) {
+      optionsEl.replaceChildren();
+      if (!visibleOptions.length) {
+        var none = document.createElement("div");
+        none.className = "dropdown__empty";
+        none.textContent = "没有匹配的歌手";
+        optionsEl.appendChild(none);
+        return;
+      }
+      visibleOptions.forEach(function (option) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "dropdown__option" + (option.value === current ? " is-selected" : "");
+        button.setAttribute("role", "option");
+        button.setAttribute("aria-selected", option.value === current ? "true" : "false");
+
+        var label = document.createElement("span");
+        label.textContent = option.label;
+        button.appendChild(label);
+
+        if (typeof option.count === "number") {
+          var tally = document.createElement("span");
+          tally.className = "dropdown__count";
+          tally.textContent = String(option.count);
+          button.appendChild(tally);
+        }
+
+        button.addEventListener("click", function () {
+          current = option.value;
+          valueEl.textContent = option.label;
+          el.classList.toggle("is-filtered", option.value !== "all");
+          close();
+          trigger.focus();
+          onSelect(option.value);
+        });
+        optionsEl.appendChild(button);
+      });
+    }
+
+    function open() {
+      closeAllDropdowns();
+      panel.hidden = false;
+      el.classList.add("is-open");
+      trigger.setAttribute("aria-expanded", "true");
+      if (searchInput) searchInput.value = "";
+      build(options);
+      if (searchInput) {
+        setTimeout(function () { searchInput.focus(); }, 0);
+      }
+    }
+
+    function close() {
+      panel.hidden = true;
+      el.classList.remove("is-open");
+      trigger.setAttribute("aria-expanded", "false");
+    }
+
+    trigger.addEventListener("click", function () {
+      if (panel.hidden) open(); else close();
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener("input", function () {
+        var q = normalize(searchInput.value);
+        build(options.filter(function (option) {
+          return option.value === "all" || normalize(option.label).indexOf(q) !== -1;
+        }));
+      });
+    }
+
+    function setOptions(nextOptions, nextValue) {
+      options = nextOptions;
+      current = nextValue || "all";
+      var selected = options.filter(function (option) { return option.value === current; })[0];
+      valueEl.textContent = selected ? selected.label : "全部";
+      el.classList.toggle("is-filtered", current !== "all");
+      build(options);
+    }
+
+    var api = {
+      root: el,
+      close: close,
+      isOpen: function () { return !panel.hidden; },
+      setOptions: setOptions
+    };
+    dropdowns.push(api);
+    return api;
+  }
+
+  function buildFilterOptions() {
+    coverCount = data.songs.filter(function (song) { return Boolean(song.version); }).length;
+    artistTally = {};
+    data.songs.forEach(function (song) {
+      artistTally[song.artist] = (artistTally[song.artist] || 0) + 1;
+    });
+    /* 语言只列真实出现过的，避免出现"英文 0"这种点了必空的分支 */
+    var langTally = {};
+    data.songs.forEach(function (song) {
+      if (song.lang) langTally[song.lang] = (langTally[song.lang] || 0) + 1;
+    });
+    langOptions = [{ value: "all", label: "全部", count: data.songs.length }].concat(
+      ["jp", "zh", "en"]
+        .filter(function (key) { return Boolean(langTally[key]); })
+        .map(function (key) {
+          return { value: key, label: LANG_LABELS[key], count: langTally[key] };
+        })
+    );
+    versionOptions = [
+      { value: "all", label: "全部" },
+      { value: "cover", label: "翻唱 / Cover", count: coverCount },
+      { value: "original", label: "原唱", count: data.songs.length - coverCount }
+    ];
+    /* 一条翻唱都没有时，"版本"这个筛子只剩两个指向同一份名单的选项，纯噪声。
+       等数据里出现 version 字段，它自己会回来。 */
+    if (!coverCount) {
+      document.getElementById("versionDropdown").hidden = true;
+      document.querySelector(".filters").classList.add("filters--two");
+    }
+    artistOptions = [{ value: "all", label: "全部", count: data.songs.length }].concat(
+      Object.keys(artistTally)
+        .sort(function (a, b) { return a.localeCompare(b, "zh-CN"); })
+        .map(function (artist) {
+          return { value: artist, label: artist, count: artistTally[artist] };
+        })
+    );
+  }
+
+  buildFilterOptions();
+
+  var langDropdown = setupDropdown(document.getElementById("langDropdown"), langOptions, function (value) {
+    activeLang = value;
+    render();
+  });
+  var versionDropdown = setupDropdown(document.getElementById("versionDropdown"), versionOptions, function (value) {
+    activeVersion = value;
+    render();
+  });
+  var artistDropdown = setupDropdown(document.getElementById("artistDropdown"), artistOptions, function (value) {
+    activeArtist = value;
+    render();
+  });
+
+  /* ---------- 左上角切换器：换的是页面，不是主播 ---------- */
+  var navDropdown = document.getElementById("navDropdown");
+  var navTrigger = navDropdown.querySelector(".dropdown__trigger");
+  var navLabel = navDropdown.querySelector(".dropdown__value");
+  var navPanel = navDropdown.querySelector(".dropdown__panel");
+  var navOptionsEl = navDropdown.querySelector('[data-role="options"]');
+
+  var NAV_ICONS = {
+    songs: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7"/></svg>',
+    streamer: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 19.8c1.4-3.5 4.1-5.1 7.2-5.1s5.8 1.6 7.2 5.1"/></svg>',
+    about: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 11.2v5.1"/><path d="M12 7.8h.01"/></svg>'
+  };
+
+  function buildNavOptions() {
+    navOptionsEl.replaceChildren();
+    Object.keys(PAGES).forEach(function (id) {
+      var meta = PAGES[id];
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "dropdown__option nav-option" + (id === currentPage ? " is-selected" : "");
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", id === currentPage ? "true" : "false");
+      button.insertAdjacentHTML("afterbegin", NAV_ICONS[id]);
+
+      var text = document.createElement("span");
+      text.className = "nav-option__text";
+
+      var name = document.createElement("span");
+      name.className = "nav-option__name";
+      name.textContent = meta.label;
+
+      var desc = document.createElement("span");
+      desc.className = "nav-option__desc";
+      desc.textContent = meta.desc;
+
+      text.appendChild(name);
+      text.appendChild(desc);
+      button.appendChild(text);
+
+      button.addEventListener("click", function () {
+        closeNav();
+        navTrigger.focus();
+        setPage(id, { push: true });
+      });
+      navOptionsEl.appendChild(button);
+    });
+  }
+
+  function openNav() {
+    closeAllDropdowns();
+    buildNavOptions();
+    navPanel.hidden = false;
+    navDropdown.classList.add("is-open");
+    navTrigger.setAttribute("aria-expanded", "true");
+  }
+
+  function closeNav() {
+    navPanel.hidden = true;
+    navDropdown.classList.remove("is-open");
+    navTrigger.setAttribute("aria-expanded", "false");
+  }
+
+  navTrigger.addEventListener("click", function () {
+    if (navPanel.hidden) openNav(); else closeNav();
+  });
+
+  /* 注册进 dropdowns，点空白处和 Esc 才能一起收起来 */
+  dropdowns.push({
+    root: navDropdown,
+    close: closeNav,
+    isOpen: function () { return !navPanel.hidden; }
+  });
+
+  /* ---------- 页面路由 ----------
+     三个页面是同一份文档里的三个视图，切换不重新加载。
+     URL 只用一个 ?page=，刷新和分享都能回到同一页。 */
+  var views = {};
+  Array.prototype.forEach.call(document.querySelectorAll("[data-view]"), function (el) {
+    views[el.getAttribute("data-view")] = el;
+  });
+
+  function pageFromUrl() {
+    var raw = new URLSearchParams(window.location.search).get("page");
+    return PAGES[raw] ? raw : "songs";
+  }
+
+  function playPageEnter(el) {
+    el.classList.remove("is-entering");
+    /* 读一次布局强制重排，同一个动画才能重新触发 */
+    void el.offsetWidth;
+    el.classList.add("is-entering");
+  }
+
+  /* ---------- 回歌单的重转场 ----------
+     只有「别的页 → 歌单」走这一步。主播页/关于页讲的是人和站，
+     看完了要回去点歌，那一刻值得一次重转场；平时的页间切换还是 420ms 位移+模糊。
+     素材缺失、浏览器不支持 VP9、用户开了减弱动效，三种情况都直接回落成普通切换，
+     不能因为一个装饰性动画把导航卡住。 */
+  var sceneLayer = document.getElementById("sceneLayer");
+  var sceneVideo = document.getElementById("sceneVideo");
+  var sceneBusy = false;
+  var sceneSwapped = false;
+  /* 素材缺失过一次就不再试，免得每次点回歌单都往控制台扔一条 404 */
+  var sceneFailed = false;
+  /* 素材 4s 的节奏：0–1.5s 刀出鞘、1.5–3.2s 人物回头、3.5s 斩击、之后是刀光余韵。
+     原速播太拖，1.25 倍速把整个过程压到 3.2s；
+     比例常量认的是"素材自身的节奏"，所以加速不会把卡点甩掉。 */
+  var SCENE_RATE = 1.25;
+  /* 斩击落在素材 85.5% 处：此刻换掉视图（正好在模糊谷底，看不见切换），
+     刀光紧跟 2.3% 爆开，把新页面"劈"出来 */
+  var SCENE_SWAP_AT = 0.855;
+  var SCENE_FLASH_AT = 0.878;
+  /* 素材实际时长。ffmpeg 出来的带 alpha 的 WebM 容器里常缺 Duration，
+     video.duration 会读成 NaN，所以这里必须有常量兜底；换素材时一起改。 */
+  var SCENE_DURATION_MS = 4000;
+  /* 收尾兜底：视频不触发 ended（解码过半失败之类）也要能关掉这一层 */
+  var SCENE_TAIL_MS = 400;
+
+  function sceneUsable() {
+    return !!sceneLayer && !!sceneVideo && !sceneBusy && !sceneFailed &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+      !!sceneVideo.canPlayType('video/webm; codecs="vp9"');
+  }
+
+  /* 预热：把 preload 从 none 提到 auto，离开歌单页时顺手把素材拉进缓存。
+     失败会走 onerror，最坏结果是下次转场回落成普通切换，不影响导航 */
+  function warmScene() {
+    if (!sceneVideo || sceneFailed || sceneBusy) return;
+    if (sceneVideo.preload === "auto") return;
+    sceneVideo.preload = "auto";
+    try { sceneVideo.load(); } catch (err) {}
+  }
+
+  function runScene(swap) {
+    if (!sceneUsable()) { swap(); return; }
+    sceneBusy = true;
+    sceneSwapped = false;
+    var closed = false;
+    var swapTimer = 0;
+    var closeTimer = 0;
+    var d = sceneVideo.duration;
+    var srcMs = (d && isFinite(d) && d > 0) ? d * 1000 : SCENE_DURATION_MS;
+    var total = srcMs / SCENE_RATE;
+    var rootStyle = document.documentElement.style;
+
+    function doSwap() {
+      if (sceneSwapped) return;
+      sceneSwapped = true;
+      swap();
+    }
+    function close() {
+      if (closed) return;
+      closed = true;
+      window.clearTimeout(swapTimer);
+      window.clearTimeout(closeTimer);
+      sceneLayer.classList.remove("is-on");
+      /* 撤掉驱动三幕动画的类。此刻内容已经清晰落定在最终位置，撤掉不会跳帧 */
+      document.body.classList.remove("scene-push");
+      document.documentElement.classList.remove("scene-transitioning");
+      window.setTimeout(function () {
+        sceneLayer.hidden = true;
+        sceneVideo.pause();
+        rootStyle.removeProperty("--scene-dur");
+        rootStyle.removeProperty("--scene-flash-delay");
+        sceneBusy = false;
+      }, 320);
+    }
+
+    sceneVideo.onerror = function () { sceneFailed = true; doSwap(); close(); };
+    sceneVideo.onended = function () { doSwap(); close(); };
+    /* duration 拿得到就用进度判断，拿不到就靠下面的定时器 */
+    sceneVideo.ontimeupdate = function () {
+      var dur = sceneVideo.duration;
+      if (dur > 0 && isFinite(dur) && sceneVideo.currentTime / dur >= SCENE_SWAP_AT) doSwap();
+    };
+
+    /* 时间轴先写进 CSS 变量，页面动画和视频同一帧起跑，刀光才对得上斩击 */
+    rootStyle.setProperty("--scene-dur", Math.round(total) + "ms");
+    rootStyle.setProperty("--scene-flash-delay", Math.round(total * SCENE_FLASH_AT) + "ms");
+    document.documentElement.classList.add("scene-transitioning");
+
+    sceneLayer.hidden = false;
+    /* 读一次布局，让 is-on 的淡入和下面这组 animation 每回都从 0 开始 */
+    void sceneLayer.offsetWidth;
+    sceneLayer.classList.add("is-on");
+    /* 内容退后、顶栏变 HUD、暗角压上来——全靠这一个类 */
+    document.body.classList.add("scene-push");
+
+    try { sceneVideo.currentTime = 0; } catch (err) {}
+    sceneVideo.playbackRate = SCENE_RATE;
+    var playing = sceneVideo.play();
+    if (playing && playing.catch) playing.catch(function () { doSwap(); close(); });
+
+    swapTimer = window.setTimeout(doSwap, Math.round(total * SCENE_SWAP_AT));
+    closeTimer = window.setTimeout(close, Math.round(total + SCENE_TAIL_MS));
+  }
+
+  function applyPage(page, opts) {
+    Object.keys(views).forEach(function (id) {
+      views[id].hidden = id !== page;
+    });
+
+    navLabel.textContent = PAGES[page].label;
+    navDropdown.setAttribute("data-page", page);
+    root.setAttribute("data-page", page);
+    document.title = data.name + " · " + PAGES[page].title;
+    navTrigger.setAttribute("aria-label", "切换页面，当前：" + PAGES[page].label);
+
+    if (opts.push) {
+      var url = new URL(window.location.href);
+      if (page === "songs") url.searchParams.delete("page");
+      else url.searchParams.set("page", page);
+      window.history.pushState({ page: page }, "", url.toString());
+    }
+
+    window.scrollTo(0, 0);
+    if (opts.animate !== false) playPageEnter(views[page]);
+    updateScrollUI();
+    /* 换页后卡片宽度变了，飘落带要重新算；画布那边监听这个事件 */
+    document.dispatchEvent(new CustomEvent("vsl:pagechange"));
+  }
+
+  function setPage(page, options) {
+    var opts = options || {};
+    if (!PAGES[page]) page = "songs";
+    if (page === currentPage) return;
+
+    var from = currentPage;
+    currentPage = page;
+
+    /* 素材 1.25MB，等点回歌单那一刻才去下就晚了：一离开歌单页就开始预热，
+       回来时直接从缓存起播，第一帧不会空等 */
+    if (page !== "songs") warmScene();
+
+    /* 首屏、同页、以及主动关掉动画的场景不进转场 */
+    if (page === "songs" && from && from !== "songs" && opts.scene !== false) {
+      runScene(function () {
+        /* 这里刻意不要 420ms 的位移淡入：那一层交给 sceneContentPush 的回弹接管，
+           两个动画叠一起会互相拉扯，回弹的过冲会被抹平 */
+        applyPage(page, { push: opts.push, animate: false });
+      });
+      return;
+    }
+    applyPage(page, opts);
+  }
+
+  window.addEventListener("popstate", function () {
+    setPage(pageFromUrl(), { push: false });
+  });
+
+  /* 站内所有 data-page-link 都走同一套切换，键盘/中键仍然交给浏览器 */
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest ? event.target.closest("[data-page-link]") : null;
+    if (!link) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    var target = link.getAttribute("data-page-link");
+    /* 已经在目标页时，点品牌就当"回到顶部"，不要什么都不发生 */
+    if (target === currentPage) {
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+      return;
+    }
+    setPage(target, { push: true });
+  });
+
+  /* ---------- 主播页：公开资料 ----------
+     全部从 data.bio 读，页面里不写死一个人的任何信息：
+     fork 出去换主播，只要改数据文件，这里一行都不用动。 */
+  var EXT_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M14 4h6v6M20 4l-9 9"/>' +
+    '<path d="M18 14.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4.5"/>' +
+    "</svg>";
+
+  function renderStreamerPage() {
+    var bio = data.bio || {};
+
+    document.getElementById("streamerName").textContent = data.name || "";
+    document.getElementById("streamerRomaji").textContent = data.romaji || "";
+    document.getElementById("streamerLede").textContent = bio.lede || data.tagline || "";
+
+    /* 设定条：label 在上、值在下，一眼扫完 */
+    var facts = document.getElementById("streamerFacts");
+    facts.replaceChildren();
+    (bio.facts || []).forEach(function (fact, index) {
+      var cell = document.createElement("div");
+      cell.className = "spec";
+      cell.style.setProperty("--i", String(index));
+
+      var label = document.createElement("span");
+      label.className = "spec__label";
+      label.textContent = fact.label;
+
+      var value = document.createElement("b");
+      value.className = "spec__value";
+      value.textContent = fact.value;
+
+      cell.appendChild(label);
+      cell.appendChild(value);
+
+      if (fact.swatch) {
+        var swatch = document.createElement("i");
+        swatch.className = "spec__swatch";
+        swatch.style.background = fact.value;
+        swatch.setAttribute("aria-hidden", "true");
+        cell.appendChild(swatch);
+      }
+      facts.appendChild(cell);
+    });
+
+    var intro = document.getElementById("streamerIntro");
+    intro.replaceChildren();
+    if (bio.intro && bio.intro.lead) {
+      var lead = document.createElement("p");
+      lead.textContent = bio.intro.lead;
+      intro.appendChild(lead);
+    }
+
+    var bullets = document.getElementById("streamerBullets");
+    bullets.replaceChildren();
+    ((bio.intro && bio.intro.bullets) || []).forEach(function (text) {
+      var li = document.createElement("li");
+      li.textContent = text;
+      bullets.appendChild(li);
+    });
+
+    var timeline = document.getElementById("streamerTimeline");
+    timeline.replaceChildren();
+    (bio.timeline || []).forEach(function (entry) {
+      var li = document.createElement("li");
+      var date = document.createElement("span");
+      date.className = "timeline__date";
+      date.textContent = entry.date;
+      var text = document.createElement("span");
+      text.className = "timeline__text";
+      text.textContent = entry.text;
+      li.appendChild(date);
+      li.appendChild(text);
+      timeline.appendChild(li);
+    });
+
+    var trivia = document.getElementById("streamerTrivia");
+    trivia.replaceChildren();
+    (bio.trivia || []).forEach(function (item) {
+      var li = document.createElement("li");
+      var title = document.createElement("b");
+      title.textContent = item.title;
+      var text = document.createElement("p");
+      text.textContent = item.text;
+      li.appendChild(title);
+      li.appendChild(text);
+      trivia.appendChild(li);
+    });
+
+    document.getElementById("streamerSource").textContent = bio.source || "";
+
+    var links = document.getElementById("streamerLinks");
+    links.replaceChildren();
+    (bio.links || []).forEach(function (link) {
+      var a = document.createElement("a");
+      a.className = "plink";
+      a.href = link.href;
+      /* 站外页面一律新标签打开，别把歌单页顶掉 */
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.insertAdjacentHTML("afterbegin", EXT_ICON);
+      a.appendChild(document.createTextNode(link.label));
+      links.appendChild(a);
+    });
+
+    var portrait = document.getElementById("streamerPortrait");
+    portrait.src = data.portrait || "";
+    portrait.alt = (data.name || "") + " 立绘";
+    portrait.closest(".phead__portrait").hidden = !data.portrait;
+  }
+
+  /* ---------- 关于页：本站说明 + 歌单统计 ---------- */
+  var MISSING_ARTIST = "未标注";
+
+  function renderAboutPage() {
+    /* 歌手数按"能报得出名字的人"算，未标注那几条单独计一栏，
+       这样两边的数加起来不会重复，也不会把未标注混成一位歌手 */
+    var artists = {};
+    var missing = 0;
+    data.songs.forEach(function (song) {
+      var artist = String(song.artist || "").trim();
+      if (!artist || artist === MISSING_ARTIST) {
+        missing += 1;
+        return;
+      }
+      artists[artist] = true;
+    });
+
+    document.getElementById("statSongs").textContent = String(data.songs.length);
+    document.getElementById("statArtists").textContent = String(Object.keys(artists).length);
+    document.getElementById("statMissing").textContent = String(missing);
+    document.getElementById("statUpdated").textContent = data.updatedAt || "—";
+
+    document.getElementById("aboutLede").textContent =
+      (data.profile && data.profile.lede) || data.tagline || "";
+
+    var body = document.getElementById("profileBody");
+    body.replaceChildren();
+    ((data.profile && data.profile.paragraphs) || []).forEach(function (text) {
+      var p = document.createElement("p");
+      p.textContent = text;
+      body.appendChild(p);
+    });
+
+    var notes = document.getElementById("profileNotes");
+    notes.replaceChildren();
+    (data.notes || []).forEach(function (note) {
+      var li = document.createElement("li");
+      var title = document.createElement("b");
+      title.textContent = note.title;
+      var text = document.createElement("span");
+      text.textContent = note.text;
+      li.appendChild(title);
+      li.appendChild(text);
+      notes.appendChild(li);
+    });
+  }
+
+  renderStreamerPage();
+  renderAboutPage();
+  setPage(pageFromUrl(), { animate: false });
+
+  function syncPaletteActive() {
+    var items = paletteResults.querySelectorAll(".palette__item");
+    for (var i = 0; i < items.length; i++) {
+      items[i].classList.toggle("is-active", i === paletteIndex);
+    }
+    var active = items[paletteIndex];
+    if (active && active.scrollIntoView) {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function renderPalette() {
+    var q = normalize(paletteInput.value);
+    paletteMatches = data.songs
+      .map(function (song, index) { return { song: song, index: index }; })
+      .filter(function (item) {
+        var song = item.song;
+        return (
+          !q ||
+          normalize(song.title).indexOf(q) !== -1 ||
+          normalize(song.artist).indexOf(q) !== -1 ||
+          normalize(LANG_LABELS[song.lang] || song.lang).indexOf(q) !== -1 ||
+          normalize(song.version).indexOf(q) !== -1 ||
+          normalize(song.note).indexOf(q) !== -1
+        );
+      })
+      .slice(0, 12);
+
+    if (paletteIndex >= paletteMatches.length) paletteIndex = 0;
+    paletteResults.replaceChildren();
+
+    if (!paletteMatches.length) {
+      var none = document.createElement("div");
+      none.className = "palette__empty";
+      none.textContent = "没有匹配的歌，换个词试试";
+      paletteResults.appendChild(none);
+      return;
+    }
+
+    var group = document.createElement("div");
+    group.className = "palette__group";
+    group.textContent = (q ? "搜索结果 · " : "全部曲目 · ") + paletteMatches.length;
+    paletteResults.appendChild(group);
+
+    paletteMatches.forEach(function (item, i) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "palette__item" + (i === paletteIndex ? " is-active" : "");
+
+      var main = document.createElement("span");
+      var title = document.createElement("span");
+      title.className = "palette__item-title";
+      title.textContent = item.song.title;
+      var artist = document.createElement("span");
+      artist.className = "palette__item-artist";
+      artist.textContent = item.song.artist + (item.song.version ? " · " + item.song.version : "");
+      main.appendChild(title);
+      main.appendChild(artist);
+
+      var lang = document.createElement("span");
+      lang.className = "palette__lang";
+      lang.textContent = LANG_LABELS[item.song.lang] || item.song.lang || "其他";
+
+      var hint = document.createElement("span");
+      hint.className = "palette__count";
+      hint.textContent = String(item.index + 1).padStart(2, "0");
+
+      button.appendChild(main);
+      button.appendChild(lang);
+      button.appendChild(hint);
+      button.addEventListener("mouseenter", function () {
+        paletteIndex = i;
+        syncPaletteActive();
+      });
+      button.addEventListener("click", function () {
+        copySong(item.song);
+        closePalette();
+      });
+      paletteResults.appendChild(button);
+    });
+  }
+
+  function openPalette() {
+    closeAllDropdowns();
+    palette.hidden = false;
+    document.body.classList.add("palette-open");
+    paletteInput.value = "";
+    paletteIndex = 0;
+    renderPalette();
+    setTimeout(function () { paletteInput.focus(); }, 0);
+  }
+
+  function closePalette() {
+    palette.hidden = true;
+    document.body.classList.remove("palette-open");
+    paletteInput.value = "";
+  }
+
+  paletteInput.addEventListener("input", function () {
+    paletteIndex = 0;
+    renderPalette();
+  });
+
+  paletteInput.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (paletteMatches.length) {
+        paletteIndex = (paletteIndex + 1) % paletteMatches.length;
+        syncPaletteActive();
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (paletteMatches.length) {
+        paletteIndex = (paletteIndex - 1 + paletteMatches.length) % paletteMatches.length;
+        syncPaletteActive();
+      }
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      var selected = paletteMatches[paletteIndex];
+      if (selected) {
+        copySong(selected.song);
+        closePalette();
+      }
+    } else if (event.key === "Tab") {
+      var focusable = [paletteInput].concat(
+        Array.prototype.slice.call(paletteResults.querySelectorAll("button"))
+      );
+      var position = focusable.indexOf(document.activeElement);
+      if (event.shiftKey && position <= 0) {
+        event.preventDefault();
+        focusable[focusable.length - 1].focus();
+      } else if (!event.shiftKey && position === focusable.length - 1) {
+        event.preventDefault();
+        focusable[0].focus();
+      }
+    }
+  });
+
+  palette.querySelector("[data-close]").addEventListener("click", closePalette);
+
+  search.addEventListener("input", render);
+  clear.addEventListener("click", function () {
+    search.value = "";
+    render();
+    search.focus();
+  });
+
+  document.addEventListener("click", function (event) {
+    dropdowns.forEach(function (dropdown) {
+      if (!dropdown.root.contains(event.target)) dropdown.close();
+    });
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (palette.hidden) openPalette(); else closePalette();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (!palette.hidden) {
+        closePalette();
+        return;
+      }
+      var openDropdown = dropdowns.filter(function (dropdown) { return dropdown.isOpen(); })[0];
+      if (openDropdown) {
+        openDropdown.close();
+        return;
+      }
+      if (document.activeElement === search) {
+        search.value = "";
+        render();
+        search.blur();
+      }
+    }
+  });
+
+  var themeToggle = document.getElementById("themeToggle");
+  var isTransitioning = false;
+
+  if (window.localStorage.getItem("vsl-theme") === "night") {
+    root.setAttribute("data-theme", "night");
+  }
+
+  function syncThemeLabel() {
+    var night = root.getAttribute("data-theme") === "night";
+    themeToggle.setAttribute("aria-label", night ? "切换日间模式" : "切换深夜模式");
+    themeToggle.title = night ? "切换日间模式" : "切换深夜模式";
+  }
+
+  function applyTheme(night) {
+    root.setAttribute("data-theme", night ? "night" : "light");
+    window.localStorage.setItem("vsl-theme", night ? "night" : "light");
+    syncThemeLabel();
+  }
+
+  function revealOrigin(event) {
+    var rect = themeToggle.getBoundingClientRect();
+    var fromPointer = event && event.detail > 0 && typeof event.clientX === "number";
+    var x = fromPointer ? event.clientX : rect.left + rect.width / 2;
+    var y = fromPointer ? event.clientY : rect.top + rect.height / 2;
+    var width = window.innerWidth;
+    var height = window.innerHeight;
+    var radius = Math.max(
+      Math.hypot(x, y),
+      Math.hypot(width - x, y),
+      Math.hypot(x, height - y),
+      Math.hypot(width - x, height - y)
+    );
+    return { x: x, y: y, radius: radius };
+  }
+
+  function cleanupTransition() {
+    root.classList.remove("theme-transitioning");
+    root.style.removeProperty("--vt-x");
+    root.style.removeProperty("--vt-y");
+    root.style.removeProperty("--vt-radius");
+    isTransitioning = false;
+  }
+
+  function toggleTheme(event) {
+    if (isTransitioning) return;
+
+    var nextNight = root.getAttribute("data-theme") !== "night";
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var canAnimate = typeof document.startViewTransition === "function" && !reduceMotion;
+
+    if (!canAnimate) {
+      applyTheme(nextNight);
+      return;
+    }
+
+    var origin = revealOrigin(event);
+    root.style.setProperty("--vt-x", origin.x + "px");
+    root.style.setProperty("--vt-y", origin.y + "px");
+    root.style.setProperty("--vt-radius", origin.radius + "px");
+
+    var transition;
+    isTransitioning = true;
+    root.classList.add("theme-transitioning");
+
+    try {
+      transition = document.startViewTransition(function () {
+        applyTheme(nextNight);
+      });
+    } catch (error) {
+      cleanupTransition();
+      applyTheme(nextNight);
+      return;
+    }
+
+    transition.ready.catch(function () {});
+    transition.finished.then(
+      cleanupTransition,
+      function () {
+        applyTheme(nextNight);
+        cleanupTransition();
+      }
+    );
+  }
+
+  themeToggle.addEventListener("click", toggleTheme);
+  syncThemeLabel();
+
+  function updateScrollUI() {
+    var doc = document.documentElement;
+    var range = doc.scrollHeight - doc.clientHeight;
+    var ratio = range > 0 ? doc.scrollTop / range : 0;
+    if (ratio < 0) ratio = 0;
+    if (ratio > 1) ratio = 1;
+    /* 进度条宽度和端点头像都读同一个变量，两者永远不会错位 */
+    progress.style.setProperty("--p", (ratio * 100).toFixed(3) + "%");
+    progress.classList.toggle("is-active", doc.scrollTop > 6);
+    toTop.classList.toggle("is-visible", doc.scrollTop > window.innerHeight * 0.85);
+  }
+
+  toTop.addEventListener("click", function () {
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    toTop.blur();
+  });
+
+  /* 按钮落点：右侧空白带够宽就站进带子里、贴着卡片右边缘，否则退回右下角。
+     贴卡片而不是飘在带子正中——带宽随窗口变，居中会让它在 1920 屏上离内容
+     三百多像素，像走丢了。带子的边界和飘落粒子同源（[data-rail]）。 */
+  function placeToTop() {
+    var rail = document.querySelector(".view:not([hidden]) [data-rail]");
+    var size = toTop.offsetWidth || 56;
+    var gutter = rail ? document.documentElement.clientWidth - rail.getBoundingClientRect().right : 0;
+    var gap = 28;      /* 与卡片的距离 */
+    var edge = 14;     /* 与视口右边缘的最小距离 */
+    var fits = gutter > size + gap + edge;
+    toTop.classList.toggle("to-top--rail", fits);
+    if (fits) {
+      var offset = Math.max(edge, Math.round(gutter - size - gap));
+      root.style.setProperty("--to-top-right", offset + "px");
+    }
+  }
+
+  window.addEventListener("scroll", updateScrollUI, { passive: true });
+  window.addEventListener("resize", updateScrollUI, { passive: true });
+  window.addEventListener("resize", placeToTop, { passive: true });
+  document.addEventListener("vsl:pagechange", placeToTop);
+  updateScrollUI();
+
+  render();
+  /* 列表渲染完之后再定位：渲染前页面不够高、没有滚动条，
+     量出来的视口宽度会比最终宽 15px，按钮会偏半格 */
+  placeToTop();
+  window.addEventListener("load", placeToTop);
+
+  /* ============ 两侧空白区飘落的打 call ============
+     画布铺满视口、z-index 0，main 用 z-index 1 把内容压在它上面，
+     所以粒子可以画在任何位置，但只在卡片之外的空隙里看得见。
+     可落带由 .board 的真实边界算出来，窄屏没有带就不启动。 */
+  (function petalsFall() {
+    var canvas = document.getElementById("petals");
+    if (!canvas || !canvas.getContext) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    var pctx = canvas.getContext("2d");
+    var img = new Image();
+    var ready = false;
+    img.onload = function () { ready = true; };
+    img.src = "assets/memes/da-call.png";
+
+    var vw = 0;
+    var vh = 0;
+    var bands = [];
+    var drops = [];
+    var rafId = 0;
+    var lastTime = 0;
+    var running = false;
+
+    function rand(a, b) { return a + Math.random() * (b - a); }
+
+    function makeDrop(initial) {
+      var band = bands[Math.floor(Math.random() * bands.length)];
+      var size = rand(26, 48);
+      var baseX = rand(band[0] + size * 0.5 + 4, Math.max(band[0] + size * 0.5 + 5, band[1] - size * 0.5 - 4));
+      return {
+        band: band,
+        size: size,
+        baseX: baseX,
+        x: baseX,
+        /* 首屏直接铺满整条高度，否则开场要等好几秒才有东西掉下来 */
+        y: initial ? rand(0, vh) : rand(-160, -size),
+        vy: rand(14, 46),
+        g: rand(16, 44),
+        vx: rand(-13, 13),
+        swayAmp: rand(5, 17),
+        swayFreq: rand(0.22, 0.62),
+        swayPhase: rand(0, Math.PI * 2),
+        rot: rand(0, Math.PI * 2),
+        spin: rand(-1.9, 1.9),
+        alpha: rand(0.55, 0.9),
+        t: 0
+      };
+    }
+
+    function start() {
+      if (running || !drops.length) return;
+      running = true;
+      lastTime = 0;
+      rafId = requestAnimationFrame(frame);
+    }
+
+    function stop() {
+      if (!running) return;
+      running = false;
+      cancelAnimationFrame(rafId);
+    }
+
+    function frame(now) {
+      var dt = lastTime ? (now - lastTime) / 1000 : 0.016;
+      lastTime = now;
+      /* 切回标签页时 dt 会很大，钳住避免粒子瞬移 */
+      if (dt > 0.05) dt = 0.05;
+      step(dt);
+      draw();
+      rafId = requestAnimationFrame(frame);
+    }
+
+    function step(dt) {
+      var floor = vh + 140;
+      for (var i = 0; i < drops.length; i++) {
+        var p = drops[i];
+        p.t += dt;
+        p.vy = Math.min(p.vy + p.g * dt, 170);
+        p.y += p.vy * dt;
+        p.baseX += p.vx * dt;
+        /* 横向摆动叠在匀速漂移上，看起来像被空气托着，不是直直往下掉 */
+        p.x = p.baseX + Math.sin(p.swayPhase + p.t * p.swayFreq * Math.PI * 2) * p.swayAmp;
+        p.rot += p.spin * dt;
+
+        /* 摆出带子就往回弹，避免飘到卡片上被切成两半 */
+        var lo = p.band[0] + p.size * 0.5;
+        var hi = p.band[1] - p.size * 0.5;
+        if (p.baseX < lo) {
+          p.baseX = lo;
+          p.vx = Math.abs(p.vx);
+        } else if (p.baseX > hi) {
+          p.baseX = hi;
+          p.vx = -Math.abs(p.vx);
+        }
+
+        if (p.y > floor) drops[i] = makeDrop(false);
+      }
+    }
+
+    function draw() {
+      pctx.clearRect(0, 0, vw, vh);
+      if (!ready) return;
+      /* 白底小人放到深色背景上对比度会翻倍，压一档免得抢注意力 */
+      var dim = document.documentElement.getAttribute("data-theme") === "night" ? 0.6 : 1;
+      for (var i = 0; i < drops.length; i++) {
+        var p = drops[i];
+        var a = p.alpha * dim;
+        /* 顶部淡入、底部淡出，避免凭空出现或凭空消失 */
+        if (p.y < p.size) a *= Math.max(0, (p.y + p.size) / (p.size * 2));
+        if (p.y > vh - 100) a *= Math.max(0, (vh + 60 - p.y) / 160);
+        if (a <= 0.01) continue;
+        pctx.save();
+        pctx.globalAlpha = a;
+        pctx.translate(p.x, p.y);
+        pctx.rotate(p.rot);
+        pctx.drawImage(img, -p.size / 2, -p.size / 2, p.size, p.size);
+        pctx.restore();
+      }
+    }
+
+    function measure() {
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+      canvas.style.width = vw + "px";
+      canvas.style.height = vh + "px";
+      pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      bands = [];
+      /* 只认当前这一页的内容边界：歌单页是列表，其他页是内容容器 */
+      var rail = document.querySelector(".view:not([hidden]) [data-rail]");
+      if (rail) {
+        var r = rail.getBoundingClientRect();
+        if (r.left > 104) bands.push([0, r.left]);
+        if (vw - r.right > 104) bands.push([r.right, vw]);
+      }
+
+      drops = [];
+      if (!bands.length) {
+        stop();
+        pctx.clearRect(0, 0, vw, vh);
+        return;
+      }
+
+      var wide = 0;
+      for (var i = 0; i < bands.length; i++) wide += bands[i][1] - bands[i][0];
+      var count = Math.min(24, Math.max(3, Math.round(wide / 38)));
+      for (var j = 0; j < count; j++) drops.push(makeDrop(true));
+      start();
+    }
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) stop();
+      else start();
+    });
+
+    document.addEventListener("vsl:pagechange", measure);
+
+    var resizeTimer;
+    window.addEventListener("resize", function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(measure, 180);
+    });
+
+    measure();
+  })();
+})();

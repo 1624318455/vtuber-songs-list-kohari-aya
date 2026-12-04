@@ -1,0 +1,12 @@
+# AI 工作目录：日志、调试脚本、截图与归档，不属于项目源码
+.workbuddy/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 本地临时产物
+*.log

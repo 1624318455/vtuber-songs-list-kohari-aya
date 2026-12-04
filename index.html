@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-page="songs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="小针彩歌回点歌备忘。歌名、歌手，偶尔还有翻唱版本。">
+  <title>小针彩 · 点歌单</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="orb orb--a"></span>
+    <span class="orb orb--b"></span>
+    <span class="stars"></span>
+  </div>
+
+  <canvas class="petals" id="petals" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="topbar__left">
+      <a class="brand" href="?page=songs" data-page-link="songs" aria-label="回到歌单">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__text" id="brandText">小针彩</span>
+      </a>
+      <div class="dropdown dropdown--nav" id="navDropdown">
+        <button class="dropdown__trigger nav-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="切换页面">
+          <span class="nav-trigger__icon" aria-hidden="true">
+            <svg class="nav-icon nav-icon--songs" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg>
+            <svg class="nav-icon nav-icon--streamer" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 19.8c1.4-3.5 4.1-5.1 7.2-5.1s5.8 1.6 7.2 5.1"/></svg>
+            <svg class="nav-icon nav-icon--about" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 11.2v5.1"/><path d="M12 7.8h.01"/></svg>
+          </span>
+          <span class="dropdown__value nav-trigger__label">歌单</span>
+          <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="dropdown__panel" hidden>
+          <div class="dropdown__options" role="listbox" data-role="options"></div>
+        </div>
+      </div>
+    </div>
+    <div class="topbar__right">
+      <span class="topbar__note">非官方粉丝项目</span>
+      <button class="icon-btn" id="themeToggle" type="button" aria-label="切换深夜模式" title="切换深夜模式">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
+      </button>
+    </div>
+    <div class="progress" id="progress" aria-hidden="true">
+      <span class="progress__fill" id="progressFill"></span>
+      <img class="progress__head" id="progressHead" src="assets/memes/zha-xia.png" alt="">
+    </div>
+  </header>
+
+  <main id="top">
+
+    <!-- ============ 歌单页 ============ -->
+    <section class="view" id="viewSongs" data-view="songs">
+      <section class="hero">
+        <div class="hero__portrait" aria-hidden="true">
+          <img src="assets/portrait.webp" alt="" id="heroPortrait">
+        </div>
+        <div class="hero__eyebrow reveal" style="--i:0">
+          <span class="pulse" aria-hidden="true"></span>
+          FAN-MADE PLAYLIST
+        </div>
+        <h1 class="hero__title reveal" style="--i:1">
+          <span class="hero__line">想点的歌，</span>
+          <span class="hero__line hero__line--accent">一秒就找到。</span>
+        </h1>
+        <p class="hero__lede reveal" style="--i:2">
+          歌回直播时一时想不起点什么？<br>
+          这里只有歌名、歌手，和偶尔出现的翻唱版本。
+        </p>
+        <div class="hero__meta reveal" style="--i:3">
+          <span class="pill"><span class="dot" aria-hidden="true"></span><b id="songCount">0</b> <span id="countLabel">首收录</span></span>
+          <span class="pill">更新于 <b id="updatedAt">—</b></span>
+          <span class="pill pill--sample" id="samplePill" hidden>示例数据</span>
+        </div>
+        <div class="hero__hint reveal" style="--i:4">
+          <span class="hint--pointer">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 聚合搜索 · 点击曲目即可复制歌名</span>
+          <span class="hint--touch">点击曲目即可复制歌名</span>
+        </div>
+      </section>
+
+      <section class="board" id="songs" data-rail>
+        <div class="board__head reveal">
+          <div class="search">
+            <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <input id="search" type="search" placeholder="搜索歌名或歌手…" autocomplete="off" aria-label="搜索歌名或歌手">
+            <button class="search__clear" id="clear" type="button" aria-label="清空搜索" hidden>×</button>
+          </div>
+          <div class="filters" role="group" aria-label="筛选">
+            <div class="dropdown" id="langDropdown">
+              <button class="dropdown__trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="dropdown__label">语言</span>
+                <span class="dropdown__value">全部</span>
+                <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="dropdown__panel" hidden>
+                <div class="dropdown__options" role="listbox" data-role="options"></div>
+              </div>
+            </div>
+
+            <div class="dropdown" id="versionDropdown">
+              <button class="dropdown__trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="dropdown__label">版本</span>
+                <span class="dropdown__value">全部</span>
+                <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="dropdown__panel" hidden>
+                <div class="dropdown__options" role="listbox" data-role="options"></div>
+              </div>
+            </div>
+
+            <div class="dropdown dropdown--search" id="artistDropdown">
+              <button class="dropdown__trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="dropdown__label">歌手</span>
+                <span class="dropdown__value">全部</span>
+                <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="dropdown__panel" hidden>
+                <div class="dropdown__search">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+                  <input type="search" placeholder="搜索歌手…" aria-label="搜索歌手">
+                </div>
+                <div class="dropdown__options" role="listbox" data-role="options"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="list" id="list" aria-live="polite"></div>
+
+        <div class="empty" id="empty" hidden>
+          <div class="empty__eyes" aria-hidden="true"><span></span><span></span></div>
+          <p class="empty__title">小怪兽翻遍了安全屋</p>
+          <p class="empty__desc">没找到匹配的歌。换个关键词试试？</p>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ 主播页：她是谁 ============ -->
+    <section class="view" id="viewStreamer" data-view="streamer" hidden>
+      <div class="pwrap" data-rail>
+        <header class="phead">
+          <div class="phead__copy">
+            <p class="peyebrow"><span class="pulse" aria-hidden="true"></span>STREAMER</p>
+            <h1 class="ptitle" id="streamerName">小针彩</h1>
+            <p class="promaji" id="streamerRomaji">Kohari Aya</p>
+            <p class="plede" id="streamerLede"></p>
+          </div>
+          <div class="phead__portrait" aria-hidden="true">
+            <img id="streamerPortrait" src="assets/portrait.webp" alt="">
+          </div>
+        </header>
+
+        <div class="specs" id="streamerFacts"></div>
+
+        <div class="pcards">
+          <article class="pcard pcard--wide" style="--i:0">
+            <h2 class="pcard__title">简介</h2>
+            <div class="pcard__body" id="streamerIntro"></div>
+            <ul class="pbrief" id="streamerBullets"></ul>
+          </article>
+          <article class="pcard" style="--i:1">
+            <h2 class="pcard__title">历程</h2>
+            <ol class="timeline" id="streamerTimeline"></ol>
+          </article>
+          <!-- 右列：逸闻短、出处更短，两条摞起来才和左边的历程齐平 -->
+          <div class="pstack">
+            <article class="pcard" style="--i:2">
+              <h2 class="pcard__title">逸闻</h2>
+              <ul class="ptrivia" id="streamerTrivia"></ul>
+            </article>
+
+            <div class="plinks">
+              <p class="plinks__note" id="streamerSource"></p>
+              <div class="plinks__row" id="streamerLinks"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pcta">
+          <a class="pcta__btn" href="?page=songs" data-page-link="songs">
+            去点歌
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 6l6 6-6 6"/></svg>
+          </a>
+          <a class="pcta__btn pcta__btn--ghost" href="?page=about" data-page-link="about">关于本站</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 关于页：这个站怎么来的 ============ -->
+    <section class="view" id="viewAbout" data-view="about" hidden>
+      <div class="pwrap" data-rail>
+        <header class="phead phead--simple">
+          <div class="phead__copy">
+            <p class="peyebrow"><span class="pulse" aria-hidden="true"></span>ABOUT</p>
+            <h1 class="ptitle">关于</h1>
+            <p class="promaji">Fan-made project</p>
+            <p class="plede" id="aboutLede"></p>
+          </div>
+        </header>
+
+        <div class="pstats">
+          <div class="pstat">
+            <b id="statSongs">0</b>
+            <span>首收录</span>
+          </div>
+          <div class="pstat">
+            <b id="statArtists">0</b>
+            <span>位歌手</span>
+          </div>
+          <div class="pstat">
+            <b id="statMissing">0</b>
+            <span>原唱待补</span>
+          </div>
+          <div class="pstat">
+            <b id="statUpdated">—</b>
+            <span>最后更新</span>
+          </div>
+        </div>
+
+        <div class="pcards">
+          <article class="pcard" style="--i:0">
+            <h2 class="pcard__title">关于这份歌单</h2>
+            <div class="pcard__body" id="profileBody"></div>
+          </article>
+          <article class="pcard" style="--i:1">
+            <h2 class="pcard__title">本站约定</h2>
+            <ul class="pnotes" id="profileNotes"></ul>
+          </article>
+        </div>
+
+        <div class="pcta">
+          <a class="pcta__btn" href="?page=songs" data-page-link="songs">
+            去点歌
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 6l6 6-6 6"/></svg>
+          </a>
+          <a class="pcta__btn pcta__btn--ghost" href="?page=streamer" data-page-link="streamer">认识她</a>
+          <span class="pcta__hint">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 可随时搜歌</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <span>小针彩 · 非官方粉丝站</span>
+    <span class="footer__sep" aria-hidden="true"></span>
+    <span>代表色 #FE688D</span>
+  </footer>
+
+  <div class="palette" id="palette" hidden>
+    <div class="palette__backdrop" data-close></div>
+    <div class="palette__dialog" role="dialog" aria-modal="true" aria-label="聚合搜索">
+      <div class="palette__input-wrap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="paletteInput" type="search" placeholder="搜索歌名、歌手、语言、版本…" autocomplete="off" aria-label="聚合搜索">
+        <kbd>ESC</kbd>
+      </div>
+      <div class="palette__results" id="paletteResults"></div>
+      <div class="palette__footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 复制歌名</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 回歌单的重转场层。素材缺席、浏览器不支持 VP9、或用户开了减弱动效时，
+       这一层根本不会出现，导航直接走普通切换，不会卡住。 -->
+  <div class="scene" id="sceneLayer" hidden aria-hidden="true">
+    <video class="scene__video" id="sceneVideo" src="assets/transition.webm"
+           muted playsinline preload="none" disablepictureinpicture></video>
+    <span class="scene__flash" aria-hidden="true"></span>
+    <span class="scene__vignette" aria-hidden="true"></span>
+  </div>
+
+  <button class="to-top" id="toTop" type="button" aria-label="返回顶部" title="返回顶部">
+    <img src="assets/memes/gan-ma.png" alt="">
+  </button>
+
+  <script src="data/streamer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
