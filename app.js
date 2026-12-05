@@ -5,10 +5,12 @@
   var data = window.STREAMER;
   if (!data || !Array.isArray(data.songs)) return;
 
-  /* 三个页面共用一套外壳，切换只换视图，不重新加载文档。
+  /* 四个页面共用一套外壳，切换只换视图，不重新加载文档。
+     立绘舞台单独放在「炸虾是GOAT」，歌单页回归点歌本身；
      主播页讲人，关于页讲站，两者职责别混：站点规则写在关于页。 */
   var PAGES = {
     songs: { label: "歌单", title: "点歌单", desc: "按语言、歌手筛选的曲目表" },
+    goat: { label: "炸虾是GOAT", title: "炸虾是GOAT", desc: "滚动看她换姿势、换衣服" },
     streamer: { label: "主播", title: "主播", desc: "她是谁，从哪来，都在做什么" },
     about: { label: "关于", title: "关于", desc: "这份歌单怎么来的，本站约定" }
   };
@@ -105,6 +107,29 @@
        fork 换主播的人不用先做素材分级。 */
     var outfits = data.outfits && typeof data.outfits === "object" ? data.outfits : null;
     var themeOutfit = data.themeOutfit && typeof data.themeOutfit === "object" ? data.themeOutfit : {};
+
+    /* 页面上的「几套造型 / 几张立绘」也跟着数据走：fork 换素材时别让人改两处 */
+    (function () {
+      var countEl = document.getElementById("poseCount");
+      var outfitEl = document.getElementById("outfitCount");
+      if (!countEl || !outfitEl) return;
+      var names = outfits ? Object.keys(outfits) : [];
+      var seen = Object.create(null);
+      var total = 0;
+      function add(src) {
+        if (!src || seen[src]) return;
+        seen[src] = true;
+        total++;
+      }
+      if (outfits) names.forEach(function (name) {
+        (outfits[name] || []).forEach(add);
+      });
+      if (!total) {
+        (Array.isArray(data.poses) ? data.poses : data.portrait ? [data.portrait] : []).forEach(add);
+      }
+      countEl.textContent = String(total);
+      outfitEl.textContent = String(Math.max(1, names.length));
+    })();
     var defaultKey =
       outfits && data.outfit && outfits[data.outfit]
         ? data.outfit
@@ -463,7 +488,9 @@
     }
 
     function onScroll() {
-      if (!live) return;
+      /* 舞台现在只在「炸虾是GOAT」这一页：别的页滚动再长也不该驱动它。
+         首屏加载时视图还是 hidden，几何为 0，进页时由 vsl:pagechange 重量。 */
+      if (!live || root.getAttribute("data-page") !== "goat") return;
       if (frame) return;
       frame = requestAnimationFrame(function () {
         frame = 0;
@@ -477,6 +504,7 @@
     }
 
     function onResize() {
+      if (root.getAttribute("data-page") !== "goat") return;
       measure();
       lastP = -1;
       onScroll();
@@ -967,6 +995,7 @@
 
   var NAV_ICONS = {
     songs: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7"/></svg>',
+    goat: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 8 3.4 3L12 5l4.6 6L20 8l-1.4 10H5.4Z"/><path d="M5.4 18h13.2"/></svg>',
     streamer: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 19.8c1.4-3.5 4.1-5.1 7.2-5.1s5.8 1.6 7.2 5.1"/></svg>',
     about: '<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 11.2v5.1"/><path d="M12 7.8h.01"/></svg>'
   };
@@ -1032,7 +1061,7 @@
   });
 
   /* ---------- 页面路由 ----------
-     三个页面是同一份文档里的三个视图，切换不重新加载。
+     四个页面是同一份文档里的四个视图，切换不重新加载。
      URL 只用一个 ?page=，刷新和分享都能回到同一页。 */
   var views = {};
   Array.prototype.forEach.call(document.querySelectorAll("[data-view]"), function (el) {

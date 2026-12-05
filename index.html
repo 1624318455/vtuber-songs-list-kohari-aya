@@ -30,6 +30,7 @@
             <svg class="nav-icon nav-icon--songs" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7"/></svg>
             <svg class="nav-icon nav-icon--streamer" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 19.8c1.4-3.5 4.1-5.1 7.2-5.1s5.8 1.6 7.2 5.1"/></svg>
             <svg class="nav-icon nav-icon--about" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 11.2v5.1"/><path d="M12 7.8h.01"/></svg>
+            <svg class="nav-icon nav-icon--goat" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 8 3.4 3L12 5l4.6 6L20 8l-1.4 10H5.4Z"/><path d="M5.4 18h13.2"/></svg>
           </span>
           <span class="dropdown__value nav-trigger__label">歌单</span>
           <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -88,49 +89,33 @@
 
     <!-- ============ 歌单页 ============ -->
     <section class="view" id="viewSongs" data-view="songs">
-      <!-- 首屏舞台：sticky 钉住视口，舞台自己的滚动区间驱动姿势切换。
-           高度写在 CSS 里（--stage-runs），跟歌单长度无关：进度分母只有舞台自己。 -->
-      <section class="stage" id="stage">
-        <div class="stage__pin">
-          <div class="stage__poses" id="stagePoses" aria-hidden="true">
-            <img class="stage__pose" src="assets/poses/bunny-17.webp" alt="" decoding="async" fetchpriority="high">
+      <!-- 歌单页先讲清楚自己干什么。立绘舞台已经独立成「炸虾是GOAT」那一页，
+           点歌的时候不再被三屏滚动挡在前面。 -->
+      <header class="songhero">
+        <div class="songhero__inner">
+          <div class="hero__eyebrow reveal" style="--i:0">
+            <span class="pulse" aria-hidden="true"></span>
+            FAN-MADE PLAYLIST
           </div>
-
-          <div class="stage__copy">
-            <div class="hero__eyebrow reveal" style="--i:0">
-              <span class="pulse" aria-hidden="true"></span>
-              FAN-MADE PLAYLIST
-            </div>
-            <h1 class="hero__title reveal" style="--i:1">
-              <span class="hero__line">想点的歌，</span>
-              <span class="hero__line hero__line--accent">一秒就找到。</span>
-            </h1>
-            <p class="hero__lede reveal" style="--i:2">
-              歌回直播时一时想不起点什么？<br>
-              这里只有歌名、歌手，和偶尔出现的翻唱版本。
-            </p>
-            <div class="hero__meta reveal" style="--i:3">
-              <span class="pill"><span class="dot" aria-hidden="true"></span><b id="songCount">0</b> <span id="countLabel">首收录</span></span>
-              <span class="pill">更新于 <b id="updatedAt">—</b></span>
-              <span class="pill pill--sample" id="samplePill" hidden>示例数据</span>
-            </div>
-            <div class="hero__hint reveal" style="--i:4">
-              <span class="hint--pointer">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 聚合搜索 · 点击曲目复制歌名 · 向下滚动换姿势</span>
-              <span class="hint--touch">点击曲目复制歌名 · 上滑换姿势</span>
-            </div>
+          <h1 class="hero__title reveal" style="--i:1">
+            <span class="hero__line">想点的歌，</span>
+            <span class="hero__line hero__line--accent">一秒就找到。</span>
+          </h1>
+          <p class="hero__lede reveal" style="--i:2">
+            歌回直播时一时想不起点什么？<br>
+            这里只有歌名、歌手，和偶尔出现的翻唱版本。
+          </p>
+          <div class="hero__meta reveal" style="--i:3">
+            <span class="pill"><span class="dot" aria-hidden="true"></span><b id="songCount">0</b> <span id="countLabel">首收录</span></span>
+            <span class="pill">更新于 <b id="updatedAt">—</b></span>
+            <span class="pill pill--sample" id="samplePill" hidden>示例数据</span>
           </div>
-
-          <p class="stage__cue" id="stageCue" aria-hidden="true">继续向下 · 歌单在下面</p>
-
-          <div class="stage__meter" id="stageMeter" aria-hidden="true">
-            <span class="stage__tick"></span>
-            <span class="stage__tick"></span>
-            <span class="stage__tick"></span>
-            <span class="stage__tick"></span>
-            <span class="stage__tick"></span>
-          </div>
+          <p class="hero__hint reveal" style="--i:4">
+            <span class="hint--pointer">按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 聚合搜索 · 点击曲目复制歌名</span>
+            <span class="hint--touch">点击曲目复制歌名</span>
+          </p>
         </div>
-      </section>
+      </header>
 
       <section class="board" id="songs" data-rail>
         <div class="board__head reveal">
@@ -187,6 +172,58 @@
           <p class="empty__desc">没找到匹配的歌。换个关键词，或者只打首字母试试（zjl）。</p>
         </div>
       </section>
+    </section>
+
+    <!-- ============ 炸虾是GOAT：立绘滚动舞台 ============
+         滚动进度只在这个舞台里算，歌单多长都不会影响换姿势的节奏。 -->
+    <section class="view" id="viewGoat" data-view="goat" hidden>
+      <section class="stage" id="stage">
+        <div class="stage__pin">
+          <div class="stage__poses" id="stagePoses" aria-hidden="true">
+            <img class="stage__pose" src="assets/poses/bunny-17.webp" alt="" decoding="async" fetchpriority="high">
+          </div>
+
+          <div class="stage__copy">
+            <div class="hero__eyebrow reveal" style="--i:0">
+              <span class="pulse" aria-hidden="true"></span>
+              POSES · 立绘展示
+            </div>
+            <h1 class="hero__title reveal" style="--i:1">
+              <span class="hero__line">炸虾是</span>
+              <span class="hero__line hero__line--accent">GOAT</span>
+            </h1>
+            <p class="hero__lede reveal" style="--i:2">
+              往下滑，她一套一套换给你看。<br>
+              糖果粉、深夜、莱茵、怪盗——主题一换，衣橱也跟着换。
+            </p>
+            <div class="hero__meta reveal" style="--i:3">
+              <span class="pill"><span class="dot" aria-hidden="true"></span><b id="outfitCount">3</b> 套造型 · <b id="poseCount">14</b> 张立绘</span>
+              <span class="pill">跟着主题走</span>
+            </div>
+            <p class="hero__hint reveal" style="--i:4">
+              <span class="hint--pointer">向下滚动换姿势 · 右上角换主题连衣服一起换</span>
+              <span class="hint--touch">上滑换姿势 · 右上角换主题连衣服一起换</span>
+            </p>
+          </div>
+
+          <p class="stage__cue" id="stageCue" aria-hidden="true">继续向下 · 还有下一张</p>
+
+          <div class="stage__meter" id="stageMeter" aria-hidden="true">
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+            <span class="stage__tick"></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="pwrap goat__end" data-rail>
+        <p class="goat__end-kicker">END OF ROLL</p>
+        <h2>看够了？回去点歌。</h2>
+        <p>姿势会跟着主题走，但歌单不会——那边才是这个站的正事。</p>
+        <a class="pcta__btn" href="?page=songs" data-page-link="songs">回到歌单</a>
+      </div>
     </section>
 
     <!-- ============ 主播页：她是谁 ============ -->

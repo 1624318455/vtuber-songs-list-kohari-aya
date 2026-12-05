@@ -738,6 +738,22 @@ kbd {
   color: var(--text);
 }
 
+/* 歌单页首屏：只负责把站点讲清楚，不再兼当立绘舞台。
+   立绘那三屏滚动搬到「炸虾是GOAT」之后，进站第一眼就能看见搜索框。 */
+.songhero {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: clamp(52px, 7vw, 100px) clamp(20px, 5vw, 32px) clamp(26px, 4vw, 42px);
+}
+
+.songhero__inner {
+  max-width: 620px;
+}
+
+.songhero .hero__title {
+  font-size: clamp(34px, min(5vw, 7.4vh), 66px);
+}
+
 .board {
   max-width: 1100px;
   margin: 0 auto;
@@ -861,6 +877,7 @@ kbd {
 }
 
 .dropdown--nav[data-page="songs"] .nav-icon--songs,
+.dropdown--nav[data-page="goat"] .nav-icon--goat,
 .dropdown--nav[data-page="streamer"] .nav-icon--streamer,
 .dropdown--nav[data-page="about"] .nav-icon--about {
   display: block;
@@ -871,6 +888,11 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 「炸虾是GOAT」六个字塞不进通用宽度，别让它变成「炸虾是…」 */
+.dropdown--nav[data-page="goat"] .nav-trigger__label {
+  max-width: 124px;
 }
 
 .dropdown--nav .dropdown__panel {
@@ -1720,6 +1742,36 @@ html.scene-transitioning {
   max-width: 1100px;
   margin: 0 auto;
   padding: clamp(44px, 5.5vw, 72px) clamp(20px, 5vw, 32px) clamp(72px, 7vw, 104px);
+}
+
+/* 立绘滚到底的收尾：给「看完了」一个落点，顺手把人送回点歌页。
+   不能再接一屏内容，否则舞台的滚动进度和页面尾部会抢注意力。 */
+.goat__end {
+  max-width: 720px;
+  padding-top: clamp(48px, 7vw, 88px);
+  text-align: center;
+}
+
+.goat__end-kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--accent-deep);
+}
+
+.goat__end h2 {
+  margin: 14px 0 10px;
+  font-size: clamp(24px, 3.4vw, 40px);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.goat__end p:not(.goat__end-kicker) {
+  max-width: 460px;
+  margin: 0 auto 24px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--muted);
 }
 
 .phead {
@@ -2650,6 +2702,9 @@ html[data-theme="p5"] .stage__poses {
   }
   .hint--pointer { display: none; }
   .hint--touch { display: inline; }
+
+  .songhero { padding: clamp(42px, 12vw, 72px) 18px 28px; }
+  .songhero .hero__title { font-size: clamp(30px, 8vw, 48px); }
 
   .board { padding: 0 16px 64px; }
   .board__head {
