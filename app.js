@@ -80,9 +80,9 @@
   applyData();
 
   /* ---------- 主题恢复 ----------
-     必须在舞台初始化之前：舞台要根据 data-theme 决定挂哪套衣服，
-     恢复晚了就会出现"莱茵生命的背景配糖果粉的立绘"。
-     老访客存的可能是任意值，只认白名单，认不出当默认糖果粉。 */
+     必须在舞台初始化之前，舞台才知道首穿哪套；老访客存的可能是任意值，
+     只认白名单，认不出当默认糖果粉。主题和造型已经解耦：themeOutfit 只在
+     没有手动选过造型时给一个"第一眼好看"的默认值，之后各管各的。 */
   var THEME_KEY = "vsl-theme";
   var THEMES = ["light", "night", "rhine", "p5"];
   var THEME_LABELS = { light: "糖果粉", night: "深夜", rhine: "莱茵生命", p5: "心之怪盗" };
@@ -90,6 +90,10 @@
   if (THEMES.indexOf(savedTheme) !== -1 && savedTheme !== "light") {
     root.setAttribute("data-theme", savedTheme);
   }
+
+  /* 造型是 goat 页自己选的，主题按钮不再插手。非法值交给舞台回退默认值。 */
+  var OUTFIT_KEY = "vsl-outfit";
+  var savedOutfit = window.localStorage.getItem(OUTFIT_KEY);
 
   /* ---------- 首屏舞台 ----------
      进度分母只有舞台自己：(scrollY - stageTop) / (stageHeight - 视口高)。
@@ -102,7 +106,8 @@
     var meter = document.getElementById("stageMeter");
     if (!el || !layer) return null;
 
-    /* 服装表：outfits 每套一组姿势，themeOutfit 决定哪套皮肤穿哪件。
+    /* 服装表：outfits 每套一组姿势，造型由 goat 页的下拉自己选。
+       themeOutfit 只是首次访问、没手动选过时的默认搭配。
        两项都不填也能跑——退到 data.outfit，再退到 poses / portrait，
        fork 换主播的人不用先做素材分级。 */
     var outfits = data.outfits && typeof data.outfits === "object" ? data.outfits : null;
@@ -537,7 +542,7 @@
     layer.replaceChildren();
 
     var initTheme = root.getAttribute("data-theme") || "light";
-    mount(themeOutfit[initTheme] || defaultKey, false, true);
+    mount(savedOutfit || themeOutfit[initTheme] || defaultKey, false, true);
     if (imgs.length > 1) goLive();
     schedulePrefetch();
 
@@ -547,13 +552,14 @@
         lastP = -1;
         onScroll();
       },
-      /* 换主题时由 applyTheme 调：整套衣服推走再推入，动画时长跟换肤的扩散对齐 */
+      current: function () { return currentKey; },
+      /* 造型下拉调用：整套衣服推走再推入。跟主题扩散各走各的，互不触发。 */
       setOutfit: function (key, animate) {
         var target = resolve(key);
         if (!target || target === currentKey) return;
         mount(target, animate !== false, false);
       },
-      /* 鼠标扫过主题项 / 触屏按下时抢先拉那一套 */
+      /* 鼠标扫过造型项 / 触屏按下时抢先拉那一套 */
       prefetch: function (key, onlyFirst) {
         if (!outfits || !outfits[key]) return;
         queuePrefetch(onlyFirst ? outfits[key].slice(0, 1) : outfits[key], true);
@@ -853,6 +859,7 @@
         button.className = "dropdown__option" + (option.value === current ? " is-selected" : "");
         button.setAttribute("role", "option");
         button.setAttribute("aria-selected", option.value === current ? "true" : "false");
+        button.dataset.value = option.value;
 
         var label = document.createElement("span");
         label.textContent = option.label;
@@ -985,6 +992,32 @@
     activeArtist = value;
     render();
   });
+
+  /* ---------- 造型下拉：只在 goat 页出现，跟主题彻底分开 ----------
+     选完存 localStorage，重进站点还穿这件；主题按钮只改配色，不再插手衣服。 */
+  var outfitDropdownEl = document.getElementById("outfitDropdown");
+  if (outfitDropdownEl && STAGE && data.outfits) {
+    var outfitLabels = data.outfitLabels || {};
+    var outfitOptions = Object.keys(data.outfits).map(function (key) {
+      return { value: key, label: outfitLabels[key] || key, count: (data.outfits[key] || []).length };
+    });
+    var outfitDropdown = setupDropdown(outfitDropdownEl, outfitOptions, function (value) {
+      if (STAGE) STAGE.setOutfit(value, true);
+      window.localStorage.setItem(OUTFIT_KEY, value);
+    }, STAGE.current());
+    outfitDropdown.setOptions(outfitOptions, STAGE.current());
+
+    /* 扫过选项就把那套插到预取队首；跟主题菜单的 hover 无关，别再串台 */
+    var outfitPanel = outfitDropdownEl.querySelector(".dropdown__panel");
+    function warmOutfit(event) {
+      var btn = event.target.closest ? event.target.closest(".dropdown__option") : null;
+      if (btn && btn.dataset.value && STAGE) STAGE.prefetch(btn.dataset.value);
+    }
+    if (outfitPanel) {
+      outfitPanel.addEventListener("pointerover", warmOutfit, { passive: true });
+      outfitPanel.addEventListener("focusin", warmOutfit);
+    }
+  }
 
   /* ---------- 左上角切换器：换的是页面，不是主播 ---------- */
   var navDropdown = document.getElementById("navDropdown");
@@ -1676,17 +1709,6 @@
   var themeOptions = Array.prototype.slice.call(themePanel.querySelectorAll("[data-theme-value]"));
   var isTransitioning = false;
 
-  /* 鼠标扫过菜单项就开始拉那套衣服，等用户真的点下去时多半已经就位。
-     触屏没有 hover，pointerenter 在按下时也会触发，一样吃得到。 */
-  themeOptions.forEach(function (btn) {
-    function warm() {
-      if (!STAGE || !data.themeOutfit) return;
-      STAGE.prefetch(data.themeOutfit[btn.getAttribute("data-theme-value")]);
-    }
-    btn.addEventListener("pointerenter", warm, { passive: true });
-    btn.addEventListener("focus", warm);
-  });
-
   function currentTheme() {
     var stored = root.getAttribute("data-theme");
     return THEMES.indexOf(stored) !== -1 ? stored : "light";
@@ -1707,9 +1729,7 @@
     root.setAttribute("data-theme", name);
     window.localStorage.setItem(THEME_KEY, name);
     syncTheme();
-    /* 皮肤决定她穿哪件：糖果粉配兔耳外套、莱茵配机能服、深夜与怪盗共用地雷系
-       （靠皮肤滤镜分开冷暖）。整套推入推走的动画跟换肤的圆扩散同时开始。 */
-    if (STAGE) STAGE.setOutfit(data.themeOutfit && data.themeOutfit[name], true);
+    /* 这里刻意不碰 STAGE：皮肤只管配色，穿哪套由 goat 页的造型下拉说了算。 */
   }
 
   /* 传 rect 而不是元素：调用方要先收起菜单再换肤，收起来之后元素就没位置了 */
@@ -1810,13 +1830,6 @@
 
   themeToggle.addEventListener("click", function () {
     if (themePanel.hidden) {
-      /* 点开菜单说明八成要换肤，把所有套插到预取队首；
-         用户挑颜色的这几百毫秒就够首张图先到位 */
-      if (STAGE && data.themeOutfit) {
-        Object.keys(data.themeOutfit).forEach(function (name) {
-          STAGE.prefetch(data.themeOutfit[name], true);
-        });
-      }
       openThemeMenu();
     } else closeThemeMenu();
   });

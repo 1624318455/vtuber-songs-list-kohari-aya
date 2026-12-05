@@ -26,8 +26,10 @@ window.STREAMER = {
     "assets/poses/bunny-20.webp"
   ],
 
-  /* 备选服装：每套一组姿势，换主题时整套换掉。
-     没在这里列出的不会被加载，首屏只拉当前主题那一套。 */
+  /* 备选服装：每套一组姿势，在「炸虾是GOAT」页用造型下拉切换。
+     themeOutfit 只决定第一次来、还没手动选过造型时的默认穿法；
+     之后选择存在本地，换主题不会再把衣服换掉。
+     没在这里列出的不会被加载，首屏只拉当前那一套。 */
   outfits: {
     bunny: ["assets/poses/bunny-17.webp", "assets/poses/bunny-18.webp", "assets/poses/bunny-19.webp", "assets/poses/bunny-20.webp"],
     techwear: ["assets/poses/techwear-05.webp", "assets/poses/techwear-06.webp", "assets/poses/techwear-07.webp", "assets/poses/techwear-08.webp", "assets/poses/techwear-09.webp"],
@@ -35,9 +37,16 @@ window.STREAMER = {
   },
   outfit: "bunny",
 
-  /* 主题 → 服装。糖果粉配兔耳外套，深夜与心之怪盗共用地雷系（靠皮肤滤镜
-     分开：一个压暗偏冷、一个转暗红），莱茵生命的冷白临床感给机能服。
-     填了 outfits 里没有的 key 会退回上面的 outfit，删掉整项也不影响运行。 */
+  /* 造型下拉里显示的名字。fork 换人没填就直接用 outfits 的 key。 */
+  outfitLabels: {
+    bunny: "兔耳外套",
+    techwear: "机能服",
+    cardigan: "地雷系外套"
+  },
+
+  /* 首次访问的默认搭配：糖果粉配兔耳外套，深夜与心之怪盗共用地雷系
+     （靠皮肤滤镜分开：一个压暗偏冷、一个转暗红），莱茵配机能服。
+     只是初始值，不再跟着主题切换；填了 outfits 里没有的 key 会退回 outfit。 */
   themeOutfit: {
     light: "bunny",
     night: "cardigan",

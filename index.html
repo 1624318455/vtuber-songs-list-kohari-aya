@@ -183,6 +183,20 @@
             <img class="stage__pose" src="assets/poses/bunny-17.webp" alt="" decoding="async" fetchpriority="high">
           </div>
 
+          <!-- 造型自己一个下拉：主题只改配色，想换衣服在这里选 -->
+          <div class="stage__toolbar">
+            <div class="dropdown dropdown--outfit" id="outfitDropdown">
+              <button class="dropdown__trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="切换造型">
+                <span class="dropdown__label">造型</span>
+                <span class="dropdown__value">兔耳外套</span>
+                <svg class="dropdown__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="dropdown__panel" hidden>
+                <div class="dropdown__options" role="listbox" data-role="options"></div>
+              </div>
+            </div>
+          </div>
+
           <div class="stage__copy">
             <div class="hero__eyebrow reveal" style="--i:0">
               <span class="pulse" aria-hidden="true"></span>
@@ -201,8 +215,8 @@
               <span class="pill">跟着主题走</span>
             </div>
             <p class="hero__hint reveal" style="--i:4">
-              <span class="hint--pointer">向下滚动换姿势 · 右上角换主题连衣服一起换</span>
-              <span class="hint--touch">上滑换姿势 · 右上角换主题连衣服一起换</span>
+              <span class="hint--pointer">向下滚动换姿势 · 左上角换造型 · 右上角换主题</span>
+              <span class="hint--touch">上滑换姿势 · 左上角换造型 · 右上角换主题</span>
             </p>
           </div>
 

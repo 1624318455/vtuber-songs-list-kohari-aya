@@ -613,6 +613,30 @@ html[data-theme="night"] .stage__poses {
   background: var(--accent);
 }
 
+/* 造型下拉常驻左上角，不跟着 stage__copy 的滚动淡出一起消失。
+   外层 pointer-events:none，只让下拉本体接点击，别挡住立绘区域。 */
+.stage__toolbar {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--barh, 68px) + 14px);
+  left: 50%;
+  width: min(1100px, 100%);
+  box-sizing: border-box;
+  padding: 0 clamp(20px, 5vw, 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.stage__toolbar > * {
+  pointer-events: auto;
+}
+
+.dropdown--outfit .dropdown__trigger {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+}
+
 .hero__eyebrow,
 .hero__title,
 .hero__lede,
@@ -2666,6 +2690,23 @@ html[data-theme="p5"] .stage__poses {
     right: 0;
     bottom: 3vh;
     padding: 0 18px;
+  }
+
+  .stage__toolbar {
+    top: calc(var(--barh, 58px) + 10px);
+    padding: 0 18px;
+  }
+
+  /* 移动端通用筛选把 trigger 拉满整行，造型这个不该跟着撑成通栏 */
+  .dropdown--outfit {
+    width: max-content;
+    max-width: 100%;
+  }
+
+  .dropdown--outfit .dropdown__trigger {
+    width: max-content;
+    max-width: 100%;
+    height: 34px;
   }
 
   .stage__meter {
