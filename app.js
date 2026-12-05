@@ -77,6 +77,18 @@
 
   applyData();
 
+  /* ---------- 主题恢复 ----------
+     必须在舞台初始化之前：舞台要根据 data-theme 决定挂哪套衣服，
+     恢复晚了就会出现"莱茵生命的背景配糖果粉的立绘"。
+     老访客存的可能是任意值，只认白名单，认不出当默认糖果粉。 */
+  var THEME_KEY = "vsl-theme";
+  var THEMES = ["light", "night", "rhine", "p5"];
+  var THEME_LABELS = { light: "糖果粉", night: "深夜", rhine: "莱茵生命", p5: "心之怪盗" };
+  var savedTheme = window.localStorage.getItem(THEME_KEY);
+  if (THEMES.indexOf(savedTheme) !== -1 && savedTheme !== "light") {
+    root.setAttribute("data-theme", savedTheme);
+  }
+
   /* ---------- 首屏舞台 ----------
      进度分母只有舞台自己：(scrollY - stageTop) / (stageHeight - 视口高)。
      如果用整页进度，歌单从 25 首涨到 200 首就会把五个姿势压进前 1/8，
@@ -1624,10 +1636,9 @@
      四套皮肤：糖果粉（日间）/ 深夜 / 莱茵生命 / 心之怪盗。
      从"点亮/熄灭"换成单选菜单：四个状态用循环按钮点起来像抽奖，
      连点三下不知道会停在哪，也看不见还有哪些可选。 */
-  var THEME_KEY = "vsl-theme";
-  var THEMES = ["light", "night", "rhine", "p5"];
-  var THEME_LABELS = { light: "糖果粉", night: "深夜", rhine: "莱茵生命", p5: "心之怪盗" };
-  /* 深色皮肤才要压暗飘落粒子：白底小人放到黑底上会抢注意力 */
+  /* THEME_KEY / THEMES / THEME_LABELS 与 localStorage 恢复已挪到文件顶部：
+     舞台在前面就要根据主题决定穿哪套衣服，恢复太晚会挂成默认兔耳外套。
+     深色皮肤才要压暗飘落粒子：白底小人放到黑底上会抢注意力 */
   var DARK_THEMES = { night: true, p5: true };
 
   var themeMenu = document.getElementById("themeMenu");
@@ -1650,13 +1661,6 @@
   function currentTheme() {
     var stored = root.getAttribute("data-theme");
     return THEMES.indexOf(stored) !== -1 ? stored : "light";
-  }
-
-  /* 老访客存的可能是 "night"，也可能是更早版本留下的任意值；
-     只认白名单里的，认不出就当默认的糖果粉 */
-  var savedTheme = window.localStorage.getItem(THEME_KEY);
-  if (THEMES.indexOf(savedTheme) !== -1 && savedTheme !== "light") {
-    root.setAttribute("data-theme", savedTheme);
   }
 
   function syncTheme() {
