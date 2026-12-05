@@ -16,10 +16,11 @@ window.STREAMER = {
   portrait: "assets/portrait.webp",
 
   /* 首屏姿势序列：滚动到第几张由「舞台自己的进度」算，跟歌单长度无关。
-     assets/poses 里是抠好、按脚底对齐、统一 1000×2000 的 WebP，
+     assets/poses 里是抠好、按脚底对齐、统一 800×1600 的 WebP，
      新增一张只要往数组里加路径，切换节奏会自动重算。
      留空则回退到上面的 portrait（只有一张，不做切换）。 */
   poses: [
+    "assets/poses/bunny-21.webp",
     "assets/poses/bunny-17.webp",
     "assets/poses/bunny-18.webp",
     "assets/poses/bunny-19.webp",
@@ -31,7 +32,7 @@ window.STREAMER = {
      之后选择存在本地，换主题不会再把衣服换掉。
      没在这里列出的不会被加载，首屏只拉当前那一套。 */
   outfits: {
-    bunny: ["assets/poses/bunny-17.webp", "assets/poses/bunny-18.webp", "assets/poses/bunny-19.webp", "assets/poses/bunny-20.webp"],
+    bunny: ["assets/poses/bunny-21.webp", "assets/poses/bunny-17.webp", "assets/poses/bunny-18.webp", "assets/poses/bunny-19.webp", "assets/poses/bunny-20.webp"],
     techwear: ["assets/poses/techwear-05.webp", "assets/poses/techwear-06.webp", "assets/poses/techwear-07.webp", "assets/poses/techwear-08.webp", "assets/poses/techwear-09.webp"],
     cardigan: ["assets/poses/cardigan-11.webp", "assets/poses/cardigan-12.webp", "assets/poses/cardigan-13.webp", "assets/poses/cardigan-14.webp", "assets/poses/cardigan-15.webp"]
   },
