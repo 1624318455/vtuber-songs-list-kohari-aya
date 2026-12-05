@@ -401,30 +401,39 @@
         }
 
         /* 整套左推右进：两个完整的人交替，中间不会露出半截拼接。
-           走的是合成层变换，跟滚动里那条 clip-path 各管各的，互不打架。 */
+           走的是合成层变换，跟滚动里那条 clip-path 各管各的，互不打架。
+           旧套左移让位后不是硬切消失，而是化成雾散掉——后 45% 同时
+           加模糊、提亮、微缩、降透明度。duration 比新套长，等散完再收。 */
         var DUR = 560;
+        var FADE = 760;
         var EASE = "cubic-bezier(.22,.61,.36,1)";
-        var fresh = built.el.animate(
+        built.el.animate(
           [
             { transform: "translate3d(100%,0,0)", opacity: 0.35 },
             { transform: "translate3d(0,0,0)", opacity: 1 }
           ],
           { duration: DUR, easing: EASE, fill: "both" }
         );
-        prevSet.animate(
+        /* 等图期间旧套被 is-changing 糊过一层，第一帧继承当前 filter，
+           否则会先"啪"地变清晰再化雾，中间跳一下 */
+        var startFilter = window.getComputedStyle(prevSet).filter;
+        if (!startFilter || startFilter === "none") startFilter = "blur(0px)";
+        var gone = prevSet.animate(
           [
-            { transform: "translate3d(0,0,0)", opacity: 1 },
-            { transform: "translate3d(-100%,0,0)", opacity: 0.35 }
+            { transform: "translate3d(0,0,0) scale(1)", opacity: 1, filter: startFilter, offset: 0 },
+            { transform: "translate3d(-58%,0,0) scale(0.99)", opacity: 1, filter: "blur(0.6px) brightness(1)", offset: 0.55 },
+            { transform: "translate3d(-100%,0,0) scale(0.96)", opacity: 0,
+              filter: "blur(18px) brightness(1.45) saturate(0.6)", offset: 1 }
           ],
-          { duration: DUR, easing: EASE, fill: "both" }
+          { duration: FADE, easing: EASE, fill: "both" }
         );
         var drop = function () {
           if (prevSet === currentSet) return;
           hideSet(prevSet);
         };
-        fresh.finished.then(drop).catch(drop);
+        gone.finished.then(drop).catch(drop);
         /* finished 在后台标签页可能一直不 resolve，兜底自己收 */
-        setTimeout(drop, DUR + 320);
+        setTimeout(drop, FADE + 320);
       }
 
       if (immediate) commit();
